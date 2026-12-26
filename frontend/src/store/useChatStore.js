@@ -1,628 +1,503 @@
-import { create } from "zustand";
-import { io } from "socket.io-client";
-import { axiosInstance } from "../lib/axios";
 import toast from "react-hot-toast";
+import { io } from "socket.io-client";
+import { create } from "zustand";
+import {
+  api,
+  errorMessage,
+  isTemporary,
+  isUnauthorized,
+  refreshSession,
+  SESSION_EXPIRED,
+  SOCKET_URL,
+} from "../lib/api";
+import { idOf } from "../lib/format";
+import { notifyMessage } from "../lib/notify";
+import { readStorage, writeStorage } from "../lib/storage";
 import { useAuthStore } from "./useAuthStore";
 
-const idOf = (value) => String(value?._id || value || "");
-const sortMessages = (messages) =>
-  [...messages].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+const PAGE_SIZE = 50;
+const OUTBOX_RETRY_MS = 5000;
+const TYPING_TIMEOUT_MS = 6000;
+const isPending = (message) => Boolean(message.localStatus);
 
-function upsertMessage(messages, incoming) {
-  const filtered = messages.filter(
-    (message) =>
-      idOf(message._id) !== idOf(incoming._id) &&
-      !(incoming.clientMessageId && message.clientMessageId === incoming.clientMessageId),
-  );
-  return sortMessages([...filtered, incoming]);
-}
-
-function sortChats(chats) {
-  return [...chats].sort(
-    (first, second) =>
-      new Date(second.lastMessage?.createdAt || 0) - new Date(first.lastMessage?.createdAt || 0),
-  );
-}
-
-function makeClientMessageId() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
-    const random = (Math.random() * 16) | 0;
-    return (character === "x" ? random : (random & 0x3) | 0x8).toString(16);
-  });
-}
-
-function playMessageChime() {
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass) return;
-  try {
-    const context = new AudioContextClass();
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(740, context.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(520, context.currentTime + 0.12);
-    gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.045, context.currentTime + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.2);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + 0.21);
-    oscillator.onended = () => context.close();
-  } catch {
-    // Audio may be unavailable until the user has interacted with the page.
+/** Adds or replaces messages, keeps them in order, and leaves unsent ones at the end. */
+export function mergeMessages(current, incoming) {
+  const byId = new Map(current.map((message) => [idOf(message), message]));
+  for (const message of incoming) {
+    // A sent message starts under its client id and is then replaced by the stored one.
+    if (message.clientMessageId && idOf(message) !== message.clientMessageId)
+      byId.delete(message.clientMessageId);
+    byId.set(idOf(message), message);
   }
+  return [...byId.values()].sort(
+    (a, b) =>
+      isPending(a) - isPending(b) ||
+      new Date(a.createdAt) - new Date(b.createdAt) ||
+      (idOf(a) < idOf(b) ? -1 : 1),
+  );
 }
 
-function notifyIncomingMessage(message, sender) {
-  const user = useAuthStore.getState().authUser;
-  const prefs = user?.notificationPrefs || {};
-  const muted = (user?.mutedUsers || []).some((id) => idOf(id) === idOf(sender?._id));
-  if (muted) return;
+const byLatestMessage = (a, b) =>
+  new Date(b.lastMessage?.createdAt || 0) - new Date(a.lastMessage?.createdAt || 0);
 
-  if (prefs.sound !== false) playMessageChime();
-  toast(`New message from ${sender?.fullName || "someone"}`, { icon: "✦" });
-
-  if (
-    document.hidden &&
-    prefs.desktop &&
-    "Notification" in window &&
-    Notification.permission === "granted"
-  ) {
-    const preview =
-      prefs.messagePreview === false
-        ? "You have a new message."
-        : message.image
-          ? "Shared an image"
-          : message.text || "You have a new message.";
-    const notification = new Notification(sender?.fullName || "New Mingle message", {
-      body: preview,
-      icon: sender?.profilePic || "/favicon.svg",
-      tag: `mingle:${idOf(sender?._id)}`,
-    });
-    notification.onclick = () => {
-      window.focus();
-      notification.close();
-    };
-  }
+function upsertChat(chats, partner, changes) {
+  const id = idOf(partner);
+  const previous = chats.find((chat) => idOf(chat) === id);
+  const next = {
+    unreadCount: 0,
+    ...previous,
+    ...partner,
+    ...(typeof changes === "function" ? changes(previous) : changes),
+  };
+  return [next, ...chats.filter((chat) => idOf(chat) !== id)].sort(byLatestMessage);
 }
 
-function updateChatWithMessage(state, message, otherUserId) {
-  const person =
-    state.contacts.find((contact) => idOf(contact._id) === otherUserId) ||
-    state.chats.find((chat) => idOf(chat._id) === otherUserId);
-  const previousChat = state.chats.find((chat) => idOf(chat._id) === otherUserId);
-  const currentUserId = state.currentUserId;
-  const receivedOutsideCurrent =
-    idOf(message.receiverId) === currentUserId && idOf(state.selectedUser?._id) !== otherUserId;
-  return sortChats([
-    {
-      ...(previousChat || person || { _id: otherUserId, fullName: "New conversation" }),
-      lastMessage: message,
-      unreadCount: receivedOutsideCurrent ? (previousChat?.unreadCount || 0) + 1 : 0,
-    },
-    ...state.chats.filter((chat) => idOf(chat._id) !== otherUserId),
-  ]);
-}
-
-export const useChatStore = create((set, get) => ({
-  contacts: [],
-  blockedContacts: [],
-  chats: [],
-  selectedUser: null,
+const emptyConversation = {
+  activeUser: null,
   messages: [],
-  messageCursor: null,
-  hasMoreMessages: false,
-  isLoadingOlderMessages: false,
-  offlineQueue: [],
-  isLoadingContacts: false,
-  isLoadingMessages: false,
-  isSendingMessage: false,
-  messageSearchResults: [],
-  isSearchingMessages: false,
-  messageSearchRequest: 0,
-  onlineUsers: [],
-  presenceDetails: {},
-  typingUsers: [],
+  pinned: [],
+  olderCursor: null,
+  messagesStatus: "idle",
+  isLoadingOlder: false,
+};
+const signedOut = {
+  ...emptyConversation,
   socket: null,
-  currentUserId: null,
-  connectionStatus: "offline",
+  userId: null,
+  connection: "connecting",
+  chats: [],
+  chatsStatus: "loading",
+  chatsBefore: null,
+  online: {},
+  lastSeen: {},
+  typing: {},
+};
 
-  loadContacts: async () => {
-    set({ isLoadingContacts: true });
-    try {
-      const [contactsResponse, chatsResponse] = await Promise.all([
-        axiosInstance.get("/messages/contacts"),
-        axiosInstance.get("/messages/chats"),
-      ]);
-      set({ contacts: contactsResponse.data, chats: chatsResponse.data });
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not load your contacts");
-    } finally {
-      set({ isLoadingContacts: false });
-    }
-  },
+let retryTimer;
+let isFlushing = false;
+const typingTimers = new Map();
+const outboxKey = (userId) => `mingle-outbox-${userId}`;
 
-  loadBlockedContacts: async () => {
-    try {
-      const response = await axiosInstance.get("/messages/contacts/blocked");
-      set({ blockedContacts: response.data });
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not load blocked people");
-    }
-  },
+export const useChatStore = create((set, get) => {
+  const isActive = (userId) => idOf(get().activeUser) === userId;
+  const isReading = (userId) => isActive(userId) && !document.hidden;
 
-  prepareMessageSearch: (query) => {
-    const requestId = get().messageSearchRequest + 1;
-    set({
-      messageSearchRequest: requestId,
-      messageSearchResults: [],
-      isSearchingMessages: query.trim().length >= 2,
-    });
-    return requestId;
-  },
+  function saveOutbox(outbox) {
+    set({ outbox });
+    // Photos are too large for localStorage, so only text survives a reload.
+    writeStorage(
+      outboxKey(get().userId),
+      outbox.filter(({ image }) => !image),
+    );
+  }
 
-  searchMessages: async (query, requestId = get().messageSearchRequest) => {
-    if (query.trim().length < 2 || requestId !== get().messageSearchRequest) return;
-    try {
-      const response = await axiosInstance.get("/messages/search", { params: { q: query } });
-      if (get().messageSearchRequest === requestId) set({ messageSearchResults: response.data });
-    } catch (error) {
-      if (get().messageSearchRequest === requestId) {
-        set({ messageSearchResults: [] });
-        toast.error(error.response?.data?.message || "Could not search messages");
-      }
-    } finally {
-      if (get().messageSearchRequest === requestId) set({ isSearchingMessages: false });
-    }
-  },
-
-  clearMessageSearch: () =>
+  function applyUpdate(message) {
+    const inActiveChat = isActive(message.senderId) || isActive(message.receiverId);
     set((state) => ({
-      messageSearchRequest: state.messageSearchRequest + 1,
-      messageSearchResults: [],
-      isSearchingMessages: false,
-    })),
-
-  setUserBlocked: async (userId, blocked) => {
-    try {
-      const response = await axiosInstance.post(`/messages/contacts/${userId}/block`, { blocked });
-      useAuthStore.setState((state) => ({
-        authUser: state.authUser
-          ? { ...state.authUser, blockedUsers: response.data.blockedUsers }
-          : null,
-      }));
-      if (blocked) {
-        set((state) => ({
-          contacts: state.contacts.filter((contact) => idOf(contact._id) !== idOf(userId)),
-          chats: state.chats.filter((chat) => idOf(chat._id) !== idOf(userId)),
-          blockedContacts: state.contacts.filter((contact) => idOf(contact._id) === idOf(userId)),
-          selectedUser: idOf(state.selectedUser?._id) === idOf(userId) ? null : state.selectedUser,
-          messages: idOf(state.selectedUser?._id) === idOf(userId) ? [] : state.messages,
-          messageSearchRequest: state.messageSearchRequest + 1,
-          messageSearchResults: [],
-          isSearchingMessages: false,
-          offlineQueue: state.offlineQueue.filter(
-            (message) => idOf(message.receiverId) !== idOf(userId),
-          ),
-        }));
-      } else {
-        await get().loadContacts();
-        await get().loadBlockedContacts();
-      }
-      return response.data;
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not update this person");
-      return null;
-    }
-  },
-
-  setUserMuted: async (userId, muted) => {
-    try {
-      const response = await axiosInstance.post(`/messages/contacts/${userId}/mute`, { muted });
-      useAuthStore.setState((state) => ({
-        authUser: state.authUser
-          ? { ...state.authUser, mutedUsers: response.data.mutedUsers }
-          : null,
-      }));
-      toast.success(muted ? "Notifications muted for this conversation" : "Notifications unmuted");
-      return response.data;
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not update notification settings");
-      return null;
-    }
-  },
-
-  reportUser: async (userId, reason) => {
-    try {
-      const response = await axiosInstance.post(`/messages/contacts/${userId}/report`, { reason });
-      toast.success(response.data.message || "Report submitted");
-      return response.data;
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not submit this report");
-      return null;
-    }
-  },
-
-  selectUser: async (user) => {
-    const selectedId = idOf(user?._id);
-    set({
-      selectedUser: user,
-      messages: [],
-      messageCursor: null,
-      hasMoreMessages: false,
-      isLoadingOlderMessages: false,
-      isLoadingMessages: Boolean(user),
-    });
-    if (!user) return;
-
-    set((state) => ({
+      pinned: inActiveChat
+        ? [message, ...state.pinned.filter((item) => idOf(item) !== idOf(message))]
+            .filter((item) => item.isPinned)
+            .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        : state.pinned,
+      messages: state.messages.some((item) => idOf(item) === idOf(message))
+        ? mergeMessages(state.messages, [message])
+        : state.messages,
       chats: state.chats.map((chat) =>
-        idOf(chat._id) === selectedId ? { ...chat, unreadCount: 0 } : chat,
+        idOf(chat.lastMessage) === idOf(message) ? { ...chat, lastMessage: message } : chat,
       ),
     }));
+  }
 
-    try {
-      const response = await axiosInstance.get(`/messages/${selectedId}`, {
-        params: { limit: 50 },
-      });
-      if (idOf(get().selectedUser?._id) === selectedId) {
-        const payload = response.data;
-        const initialMessages = Array.isArray(payload) ? payload : payload.messages || [];
-        set({
-          messages: initialMessages,
-          messageCursor: payload.nextCursor || null,
-          hasMoreMessages: Boolean(payload.hasMore),
-        });
-        get().socket?.emit("message:read", { withUserId: selectedId });
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not load this conversation");
-    } finally {
-      if (idOf(get().selectedUser?._id) === selectedId) set({ isLoadingMessages: false });
-    }
-  },
-
-  loadOlderMessages: async () => {
-    const { selectedUser, messageCursor, hasMoreMessages, isLoadingOlderMessages } = get();
-    if (!selectedUser || !messageCursor || !hasMoreMessages || isLoadingOlderMessages) return;
-    const selectedId = idOf(selectedUser._id);
-    set({ isLoadingOlderMessages: true });
-    try {
-      const response = await axiosInstance.get(`/messages/${selectedId}`, {
-        params: { cursor: messageCursor, limit: 50 },
-      });
-      if (idOf(get().selectedUser?._id) !== selectedId) return;
-      const payload = response.data;
-      set((state) => ({
-        messages: sortMessages([...payload.messages, ...state.messages]),
-        messageCursor: payload.nextCursor || null,
-        hasMoreMessages: Boolean(payload.hasMore),
-      }));
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not load older messages");
-    } finally {
-      set({ isLoadingOlderMessages: false });
-    }
-  },
-
-  sendMessage: async ({ text, image, replyTo }) => {
-    const selectedUser = get().selectedUser;
-    if (!selectedUser) return null;
-    const previousChat = get().chats.find((chat) => idOf(chat._id) === idOf(selectedUser._id));
-    const clientMessageId = makeClientMessageId();
-    const receiverId = idOf(selectedUser._id);
-    const queuedMessage = {
-      _id: clientMessageId,
-      clientMessageId,
-      senderId: get().currentUserId,
-      receiverId,
-      text,
-      image,
-      replyTo,
-      createdAt: new Date().toISOString(),
-      status: "sending",
-      isRead: false,
-    };
+  function patchMessages(ids, changes) {
+    const targets = new Set(ids.map(String));
+    const patch = (message) =>
+      message && targets.has(idOf(message)) ? { ...message, ...changes(message) } : message;
     set((state) => ({
-      messages: upsertMessage(state.messages, queuedMessage),
-      chats: updateChatWithMessage(state, queuedMessage, receiverId),
-      isSendingMessage: true,
+      messages: state.messages.map(patch),
+      chats: state.chats.map((chat) => ({ ...chat, lastMessage: patch(chat.lastMessage) })),
     }));
+  }
+
+  /** Runs a request for one message and shows the result everywhere it appears. */
+  async function change(request, failure) {
     try {
-      const response = await axiosInstance.post(`/messages/send/${receiverId}`, {
+      applyUpdate((await request()).data);
+      return true;
+    } catch (error) {
+      toast.error(errorMessage(error, failure));
+      return false;
+    }
+  }
+
+  async function fetchLatest(userId) {
+    const [{ data }, pinned] = await Promise.all([
+      api.get(`/messages/${userId}`, { params: { limit: PAGE_SIZE } }),
+      // Pins are an extra. The conversation still opens without them.
+      api.get(`/messages/${userId}/pinned`).catch(() => null),
+    ]);
+    if (!isActive(userId)) return;
+    if (pinned) set({ pinned: pinned.data });
+    set((state) => {
+      const known = new Set(state.messages.map(idOf));
+      // After a long time offline there can be a gap between the old and new pages.
+      const hasGap = data.hasMore && !data.messages.some((message) => known.has(idOf(message)));
+      const kept = hasGap ? state.messages.filter(isPending) : state.messages;
+      const isFirstPage = !state.messages.some((message) => !isPending(message));
+      return {
+        messages: mergeMessages(kept, data.messages),
+        olderCursor: hasGap || isFirstPage ? data.nextCursor : state.olderCursor,
+        messagesStatus: "ready",
+      };
+    });
+    get().markRead();
+  }
+
+  function setTyping(userId, isTyping) {
+    clearTimeout(typingTimers.get(userId));
+    // Clears itself in case the "stopped typing" event is lost.
+    if (isTyping)
+      typingTimers.set(
+        userId,
+        setTimeout(() => setTyping(userId, false), TYPING_TIMEOUT_MS),
+      );
+    set((state) => ({ typing: { ...state.typing, [userId]: isTyping } }));
+  }
+
+  function onNewMessage({ partner, ...message }) {
+    const partnerId = idOf(partner);
+    const incoming = idOf(message.senderId) === partnerId;
+    const reading = isReading(partnerId);
+    set((state) => ({
+      messages: isActive(partnerId) ? mergeMessages(state.messages, [message]) : state.messages,
+      chats: upsertChat(state.chats, partner, (previous) => ({
+        lastMessage: message,
+        unreadCount: reading ? 0 : (previous?.unreadCount || 0) + (incoming ? 1 : 0),
+      })),
+    }));
+    if (!incoming) return;
+    setTyping(partnerId, false);
+    if (reading) get().markRead();
+    else notifyMessage(message, partner);
+  }
+
+  async function onConnectError(socket, error) {
+    set({ connection: "offline" });
+    // socket.io retries lost connections by itself, but not ones the server refused.
+    if (socket.active) return;
+    if (error.message === "UNAUTHENTICATED") {
+      try {
+        await refreshSession();
+      } catch (refreshError) {
+        if (isUnauthorized(refreshError)) {
+          window.dispatchEvent(new Event(SESSION_EXPIRED));
+          return;
+        }
+      }
+    }
+    setTimeout(() => {
+      if (get().socket === socket) socket.connect();
+    }, 2000);
+  }
+
+  return {
+    ...signedOut,
+    outbox: [],
+
+    connect: (userId) => {
+      if (get().userId === userId) return;
+      if (get().userId) get().disconnect();
+      const socket = io(SOCKET_URL, { withCredentials: true, reconnectionDelayMax: 15_000 });
+      set({ socket, userId, outbox: readStorage(outboxKey(userId), []) });
+
+      socket.on("connect", () => {
+        set({ connection: "online" });
+        // Anything sent before this moment never reached this tab, so ask for it. That is also
+        // true the first time: a message can arrive between loading the page and connecting.
+        get().resync();
+        get().flushOutbox();
+      });
+      socket.on("disconnect", (reason) => {
+        set({ connection: "offline", typing: {}, online: {} });
+        // The server closed it on purpose, so check whether we are still signed in.
+        if (reason === "io server disconnect") socket.connect();
+      });
+      socket.on("connect_error", (error) => onConnectError(socket, error));
+      socket.on("presence:snapshot", (ids) =>
+        set({ online: Object.fromEntries(ids.map((id) => [id, true])) }),
+      );
+      socket.on("presence:update", ({ userId: id, online, lastSeen }) =>
+        set((state) => ({
+          online: { ...state.online, [id]: online },
+          lastSeen: lastSeen ? { ...state.lastSeen, [id]: lastSeen } : state.lastSeen,
+        })),
+      );
+      socket.on("typing:update", ({ userId: id, isTyping }) => setTyping(id, isTyping));
+      socket.on("message:new", onNewMessage);
+      socket.on("message:updated", applyUpdate);
+      socket.on("message:delivered", ({ messageIds, deliveredAt }) =>
+        patchMessages(messageIds, () => ({ deliveredAt })),
+      );
+      socket.on("message:read", ({ messageIds, readAt }) =>
+        patchMessages(messageIds, (message) => ({
+          isRead: true,
+          readAt,
+          deliveredAt: message.deliveredAt || readAt,
+        })),
+      );
+      socket.on("conversation:read", ({ withUserId }) =>
+        set((state) => ({
+          chats: state.chats.map((chat) =>
+            idOf(chat) === withUserId ? { ...chat, unreadCount: 0 } : chat,
+          ),
+        })),
+      );
+      get().loadChats();
+    },
+
+    disconnect: () => {
+      const { socket } = get();
+      socket?.removeAllListeners();
+      socket?.disconnect();
+      clearTimeout(retryTimer);
+      typingTimers.forEach(clearTimeout);
+      typingTimers.clear();
+      set({ ...signedOut, outbox: [] });
+    },
+
+    resync: async () => {
+      const activeId = idOf(get().activeUser);
+      await Promise.all([
+        get().loadChats(),
+        activeId ? fetchLatest(activeId).catch(() => {}) : undefined,
+      ]);
+    },
+
+    loadChats: async () => {
+      try {
+        const { data } = await api.get("/messages/chats");
+        set({ chats: data.chats, chatsBefore: data.nextBefore, chatsStatus: "ready" });
+      } catch {
+        // Keep showing the list we already have, if there is one.
+        set((state) => ({ chatsStatus: state.chats.length ? "ready" : "error" }));
+      }
+    },
+    loadMoreChats: async () => {
+      const before = get().chatsBefore;
+      if (!before) return;
+      set({ chatsBefore: null });
+      try {
+        const { data } = await api.get("/messages/chats", { params: { before } });
+        set((state) => {
+          const known = new Set(state.chats.map(idOf));
+          return {
+            chats: [...state.chats, ...data.chats.filter((chat) => !known.has(idOf(chat)))],
+            chatsBefore: data.nextBefore,
+          };
+        });
+      } catch (error) {
+        set({ chatsBefore: before });
+        toast.error(errorMessage(error, "Could not load more chats"));
+      }
+    },
+
+    /** Opens a conversation. `person` is optional when only the id is known, as from a link. */
+    openChat: async (userId, person) => {
+      if (isActive(userId)) return;
+      const pending = get().outbox.filter((item) => item.receiverId === userId);
+      const known = person || get().chats.find((chat) => idOf(chat) === userId);
+      set({
+        ...emptyConversation,
+        activeUser: known || { _id: userId, fullName: "" },
+        messages: pending,
+        messagesStatus: "loading",
+      });
+      try {
+        if (!known) {
+          const { data } = await api.get(`/messages/people/${userId}`);
+          if (isActive(userId)) set({ activeUser: data });
+        }
+        await fetchLatest(userId);
+      } catch (error) {
+        if (!isActive(userId)) return;
+        const unavailable = !isTemporary(error);
+        set({ messagesStatus: unavailable ? "unavailable" : "error" });
+      }
+    },
+    retryChat: () => {
+      const { activeUser } = get();
+      set({ activeUser: null });
+      return get().openChat(idOf(activeUser), activeUser.fullName ? activeUser : undefined);
+    },
+    closeChat: () => set(emptyConversation),
+
+    loadOlder: async () => {
+      const { activeUser, olderCursor, isLoadingOlder } = get();
+      if (!olderCursor || isLoadingOlder) return false;
+      const userId = idOf(activeUser);
+      set({ isLoadingOlder: true });
+      try {
+        const { data } = await api.get(`/messages/${userId}`, {
+          params: { cursor: olderCursor, limit: PAGE_SIZE },
+        });
+        if (!isActive(userId)) return false;
+        set((state) => ({
+          messages: mergeMessages(state.messages, data.messages),
+          olderCursor: data.nextCursor,
+        }));
+        return true;
+      } catch (error) {
+        toast.error(errorMessage(error, "Could not load older messages"));
+        return false;
+      } finally {
+        if (isActive(userId)) set({ isLoadingOlder: false });
+      }
+    },
+    /** Loads older pages until a message is present. Returns false when it is too far back. */
+    loadUntil: async (messageId) => {
+      const isLoaded = () => get().messages.some((message) => idOf(message) === messageId);
+      for (let page = 0; page < 20 && !isLoaded(); page++) if (!(await get().loadOlder())) break;
+      return isLoaded();
+    },
+
+    markRead: () => {
+      const userId = idOf(get().activeUser);
+      if (!userId || !isReading(userId)) return;
+      get().socket?.emit("message:read", { withUserId: userId });
+      set((state) => ({
+        chats: state.chats.map((chat) =>
+          idOf(chat) === userId && chat.unreadCount ? { ...chat, unreadCount: 0 } : chat,
+        ),
+      }));
+    },
+    sendTyping: (toUserId, isTyping) => {
+      if (get().connection === "online") get().socket.emit("typing:update", { toUserId, isTyping });
+    },
+
+    /** Shows the message at once and hands it to the outbox, which does the sending. */
+    sendMessage: ({ text, image, replyTo }) => {
+      const { activeUser, userId, outbox } = get();
+      const clientMessageId = crypto.randomUUID();
+      const message = {
+        _id: clientMessageId,
+        clientMessageId,
+        senderId: userId,
+        receiverId: idOf(activeUser),
         text,
         image,
         replyTo,
-        clientMessageId,
-      });
-      const message = response.data;
-      message.status = message.isRead ? "read" : message.deliveredAt ? "delivered" : "sent";
+        createdAt: new Date().toISOString(),
+        localStatus: "sending",
+      };
+      saveOutbox([...outbox, message]);
       set((state) => ({
-        messages:
-          idOf(state.selectedUser?._id) === receiverId
-            ? upsertMessage(state.messages, message)
-            : state.messages,
-        chats: updateChatWithMessage(state, message, receiverId),
+        messages: mergeMessages(state.messages, [message]),
+        chats: upsertChat(state.chats, activeUser, { lastMessage: message }),
       }));
-      return message;
-    } catch (error) {
-      const networkFailure =
-        error.code === "ERR_NETWORK" || (!error.response && Boolean(error.request));
-      if (networkFailure) {
-        queuedMessage.status = "queued";
-        set((state) => ({
-          messages:
-            idOf(state.selectedUser?._id) === receiverId
-              ? upsertMessage(state.messages, queuedMessage)
-              : state.messages,
-          offlineQueue: [
-            ...state.offlineQueue,
-            { receiverId, text, image, replyTo, clientMessageId },
-          ],
-          chats: updateChatWithMessage(state, queuedMessage, receiverId),
-        }));
-        toast("Message queued. It will send when you’re back online.", { icon: "↗" });
-        return queuedMessage;
-      }
-      set((state) => ({
-        messages: state.messages.filter((message) => message.clientMessageId !== clientMessageId),
-        chats: sortChats([
-          ...(previousChat &&
-          state.chats.some(
-            (chat) =>
-              idOf(chat._id) === idOf(previousChat._id) &&
-              chat.lastMessage?.clientMessageId === clientMessageId,
-          )
-            ? [previousChat]
-            : []),
-          ...state.chats.filter((chat) => chat.lastMessage?.clientMessageId !== clientMessageId),
-        ]),
-      }));
-      toast.error(error.response?.data?.message || "Message could not be sent");
-      return null;
-    } finally {
-      set({ isSendingMessage: false });
-    }
-  },
+      return get().flushOutbox();
+    },
 
-  flushOfflineQueue: async () => {
-    if (get().connectionStatus !== "connected") return;
-    for (const queued of [...get().offlineQueue]) {
-      if (get().connectionStatus !== "connected") return;
+    /** Sends waiting messages one at a time, so they arrive in the order they were written. */
+    flushOutbox: async () => {
+      if (isFlushing) return;
+      isFlushing = true;
+      clearTimeout(retryTimer);
+      const owner = get().userId;
       try {
-        const response = await axiosInstance.post(`/messages/send/${queued.receiverId}`, queued);
-        const message = response.data;
-        message.status = message.isRead ? "read" : message.deliveredAt ? "delivered" : "sent";
-        set((state) => ({
-          offlineQueue: state.offlineQueue.filter(
-            (item) => item.clientMessageId !== queued.clientMessageId,
-          ),
-          messages:
-            idOf(state.selectedUser?._id) === queued.receiverId
-              ? upsertMessage(state.messages, message)
-              : state.messages,
-          chats: updateChatWithMessage(state, message, queued.receiverId),
-        }));
+        for (;;) {
+          const item = get().outbox.find(({ localStatus }) => localStatus !== "failed");
+          if (!item || get().userId !== owner) return;
+          const show = (message) => {
+            if (isActive(item.receiverId))
+              set((state) => ({ messages: mergeMessages(state.messages, [message]) }));
+          };
+          const setStatus = (localStatus) => {
+            const next = { ...item, localStatus };
+            saveOutbox(get().outbox.map((entry) => (idOf(entry) === idOf(item) ? next : entry)));
+            show(next);
+          };
+          try {
+            const { data } = await api.post(`/messages/send/${item.receiverId}`, {
+              text: item.text,
+              image: item.image || undefined,
+              clientMessageId: item.clientMessageId,
+              replyTo: item.replyTo ? idOf(item.replyTo) : undefined,
+            });
+            if (get().userId !== owner) return;
+            saveOutbox(get().outbox.filter((entry) => idOf(entry) !== idOf(item)));
+            show(data);
+            set((state) => ({
+              chats: state.chats.map((chat) =>
+                idOf(chat.lastMessage) === item.clientMessageId
+                  ? { ...chat, lastMessage: data }
+                  : chat,
+              ),
+            }));
+          } catch (error) {
+            if (get().userId !== owner) return;
+            if (isTemporary(error)) {
+              setStatus("queued");
+              retryTimer = setTimeout(() => get().flushOutbox(), OUTBOX_RETRY_MS);
+              return;
+            }
+            setStatus("failed");
+            toast.error(errorMessage(error, "Message could not be sent"));
+          }
+        }
+      } finally {
+        isFlushing = false;
+      }
+    },
+    retryMessage: (messageId) => {
+      saveOutbox(
+        get().outbox.map((item) =>
+          idOf(item) === messageId ? { ...item, localStatus: "sending" } : item,
+        ),
+      );
+      patchMessages([messageId], () => ({ localStatus: "sending" }));
+      return get().flushOutbox();
+    },
+    discardMessage: (messageId) => {
+      saveOutbox(get().outbox.filter((item) => idOf(item) !== messageId));
+      set((state) => ({ messages: state.messages.filter((item) => idOf(item) !== messageId) }));
+      get().loadChats();
+    },
+    clearOutbox: (userId) => {
+      set({ outbox: [] });
+      writeStorage(outboxKey(userId), []);
+    },
+
+    editMessage: (id, text) =>
+      change(() => api.patch(`/messages/${id}`, { text }), "Could not edit this message"),
+    deleteMessage: (id) =>
+      change(() => api.delete(`/messages/${id}`), "Could not delete this message"),
+    toggleReaction: (id, emoji) =>
+      change(() => api.post(`/messages/${id}/reactions`, { emoji }), "Could not add this reaction"),
+    togglePin: (id) => change(() => api.post(`/messages/${id}/pin`), "Could not pin this message"),
+
+    setBlocked: async (userId, blocked) => {
+      try {
+        const { data } = await api.post(`/messages/people/${userId}/block`, { blocked });
+        useAuthStore.getState().patchUser({ blockedUsers: data.blockedUsers });
+        if (blocked) {
+          saveOutbox(get().outbox.filter((item) => item.receiverId !== userId));
+          set((state) => ({ chats: state.chats.filter((chat) => idOf(chat) !== userId) }));
+        } else {
+          get().loadChats();
+        }
+        return true;
       } catch (error) {
-        if (error.code === "ERR_NETWORK" || !error.response) return;
-        set((state) => ({
-          offlineQueue: state.offlineQueue.filter(
-            (item) => item.clientMessageId !== queued.clientMessageId,
-          ),
-        }));
-        toast.error(error.response?.data?.message || "A queued message could not be sent");
+        toast.error(errorMessage(error, "Could not update this person"));
+        return false;
       }
-    }
-  },
-
-  editMessage: async (messageId, text) => {
-    try {
-      const response = await axiosInstance.patch(`/messages/${messageId}`, { text });
-      set((state) => ({
-        messages: state.messages.map((message) =>
-          idOf(message._id) === idOf(messageId) ? response.data : message,
-        ),
-        chats: state.chats.map((chat) =>
-          idOf(chat.lastMessage?._id) === idOf(messageId)
-            ? { ...chat, lastMessage: response.data }
-            : chat,
-        ),
-      }));
-      return response.data;
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not edit this message");
-      return null;
-    }
-  },
-
-  deleteMessage: async (messageId) => {
-    try {
-      const response = await axiosInstance.delete(`/messages/${messageId}`);
-      set((state) => ({
-        messages: state.messages.map((message) =>
-          idOf(message._id) === idOf(messageId) ? response.data : message,
-        ),
-        chats: state.chats.map((chat) =>
-          idOf(chat.lastMessage?._id) === idOf(messageId)
-            ? { ...chat, lastMessage: response.data }
-            : chat,
-        ),
-      }));
-      return response.data;
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not delete this message");
-      return null;
-    }
-  },
-
-  toggleReaction: async (messageId, emoji) => {
-    try {
-      const response = await axiosInstance.post(`/messages/${messageId}/reactions`, { emoji });
-      set((state) => ({
-        messages: state.messages.map((message) =>
-          idOf(message._id) === idOf(messageId) ? response.data : message,
-        ),
-      }));
-      return response.data;
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not add this reaction");
-      return null;
-    }
-  },
-
-  togglePin: async (messageId) => {
-    try {
-      const response = await axiosInstance.post(`/messages/${messageId}/pin`);
-      set((state) => ({
-        messages: state.messages.map((message) =>
-          idOf(message._id) === idOf(messageId) ? response.data : message,
-        ),
-      }));
-      return response.data;
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not pin this message");
-      return null;
-    }
-  },
-
-  connectSocket: (user) => {
-    const userId = idOf(user?._id);
-    if (!userId) return;
-    if (get().socket && get().currentUserId === userId) return;
-    get().disconnectSocket();
-
-    const baseUrl = axiosInstance.defaults.baseURL || "";
-    const socketUrl = baseUrl.replace(/\/api\/?$/, "") || undefined;
-    const socket = io(socketUrl, {
-      withCredentials: true,
-      reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 30000,
-      randomizationFactor: 0.5,
-    });
-    set({ socket, currentUserId: userId, connectionStatus: "connecting" });
-
-    socket.on("connect", () => {
-      set({ connectionStatus: "connected" });
-      get().flushOfflineQueue();
-    });
-    socket.on("disconnect", () => set({ connectionStatus: "offline", typingUsers: [] }));
-    socket.on("connect_error", (error) => {
-      set({ connectionStatus: "offline" });
-      if (error.message === "Authentication required" && !socket.refreshing) {
-        socket.refreshing = true;
-        axiosInstance
-          .post("/auth/refresh")
-          .then(() => socket.connect())
-          .catch(() => window.dispatchEvent(new Event("mingle:session-expired")))
-          .finally(() => {
-            socket.refreshing = false;
-          });
+    },
+    setMuted: async (userId, muted) => {
+      try {
+        const { data } = await api.post(`/messages/people/${userId}/mute`, { muted });
+        useAuthStore.getState().patchUser({ mutedUsers: data.mutedUsers });
+        toast.success(muted ? "Notifications muted" : "Notifications on");
+      } catch (error) {
+        toast.error(errorMessage(error, "Could not update notifications"));
       }
-    });
-    socket.on("presence:update", (onlineUsers) => set({ onlineUsers }));
-    socket.on("presence:details", (users) =>
-      set({
-        presenceDetails: Object.fromEntries(users.map((user) => [idOf(user._id), user])),
-      }),
-    );
-    socket.on("presence:lastSeen", ({ userId: changedId, ...presence }) =>
-      set((state) => ({
-        presenceDetails: { ...state.presenceDetails, [changedId]: { _id: changedId, ...presence } },
-      })),
-    );
-    socket.on("typing:update", ({ userId: typingUserId, isTyping }) => {
-      set((state) => ({
-        typingUsers: isTyping
-          ? [...new Set([...state.typingUsers, typingUserId])]
-          : state.typingUsers.filter((id) => id !== typingUserId),
-      }));
-    });
-    socket.on("message:delivered", ({ messageIds = [], deliveredAt }) => {
-      const deliveredIds = new Set(messageIds.map(idOf));
-      set((state) => ({
-        messages: state.messages.map((message) =>
-          deliveredIds.has(idOf(message._id))
-            ? { ...message, deliveredAt, status: message.isRead ? "read" : "delivered" }
-            : message,
-        ),
-      }));
-    });
-    socket.on("message:read", ({ messageIds = [], readAt }) => {
-      const readIds = new Set(messageIds.map(idOf));
-      set((state) => ({
-        messages: state.messages.map((message) =>
-          readIds.has(idOf(message._id))
-            ? {
-                ...message,
-                isRead: true,
-                readAt: readAt || new Date().toISOString(),
-                status: "read",
-              }
-            : message,
-        ),
-      }));
-    });
-    socket.on("message:updated", (updatedMessage) => {
-      set((state) => ({
-        messages: state.messages.map((message) =>
-          idOf(message._id) === idOf(updatedMessage._id) ? updatedMessage : message,
-        ),
-        chats: state.chats.map((chat) =>
-          idOf(chat.lastMessage?._id) === idOf(updatedMessage._id)
-            ? { ...chat, lastMessage: updatedMessage }
-            : chat,
-        ),
-      }));
-    });
-    socket.on("message:new", (message) => {
-      const senderId = idOf(message.senderId);
-      const receiverId = idOf(message.receiverId);
-      const otherUserId = senderId === userId ? receiverId : senderId;
-      const currentConversation = idOf(get().selectedUser?._id) === otherUserId;
-      message.status = message.isRead ? "read" : message.deliveredAt ? "delivered" : "sent";
-
-      set((state) => ({
-        messages: currentConversation ? upsertMessage(state.messages, message) : state.messages,
-        chats: updateChatWithMessage(state, message, otherUserId),
-      }));
-
-      if (currentConversation && receiverId === userId) {
-        socket.emit("message:read", { withUserId: senderId });
-      } else if (receiverId === userId && !currentConversation) {
-        const sender = get().contacts.find((contact) => idOf(contact._id) === senderId);
-        notifyIncomingMessage(message, sender);
-      }
-    });
-  },
-
-  disconnectSocket: () => {
-    get().socket?.disconnect();
-    set({
-      socket: null,
-      currentUserId: null,
-      connectionStatus: "offline",
-      contacts: [],
-      blockedContacts: [],
-      chats: [],
-      selectedUser: null,
-      messages: [],
-      messageCursor: null,
-      hasMoreMessages: false,
-      offlineQueue: [],
-      messageSearchResults: [],
-      isSearchingMessages: false,
-      messageSearchRequest: get().messageSearchRequest + 1,
-      onlineUsers: [],
-      presenceDetails: {},
-      typingUsers: [],
-    });
-  },
-
-  sendTyping: (toUserId, isTyping) => {
-    get().socket?.emit("typing:update", { toUserId: idOf(toUserId), isTyping });
-  },
-}));
+    },
+  };
+});

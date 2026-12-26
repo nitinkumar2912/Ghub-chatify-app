@@ -1,99 +1,73 @@
-import { create } from "zustand";
-import { axiosInstance } from "../lib/axios";
 import toast from "react-hot-toast";
+import { create } from "zustand";
+import { api, errorMessage } from "../lib/api";
+import { useChatStore } from "./useChatStore";
 
-export const useAuthStore = create((set) => ({
-  authUser: null,
-  isCheckingAuth: true,
-  isSigningUp: false,
-  isLoggingIn: false,
+const WAKING_AFTER_MS = 3000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let sessionRequest = null;
 
-  checkAuth: async () => {
-    try {
-      const response = await axiosInstance.get("/auth/check");
-      set({ authUser: response.data });
-    } catch {
-      set({ authUser: null });
-    } finally {
-      set({ isCheckingAuth: false });
-    }
-  },
+export const useAuthStore = create((set, get) => ({
+  user: null,
+  /** "loading" until the server has said who is signed in. */
+  status: "loading",
+  /** True while the first answer takes longer than usual, as after a cold start. */
+  serverIsWaking: false,
 
-  signup: async (data) => {
-    set({ isSigningUp: true });
-    try {
-      const response = await axiosInstance.post("/auth/signup", data);
-      if (response.data.requiresEmailVerification) {
-        toast.success("Check your email for a verification link");
-        return response.data;
+  /** Asks who is signed in, and keeps asking while the server is starting up. */
+  loadSession: () => {
+    sessionRequest ||= (async () => {
+      const wakingTimer = setTimeout(() => set({ serverIsWaking: true }), WAKING_AFTER_MS);
+      for (let attempt = 0; get().status === "loading"; attempt++) {
+        try {
+          const { data } = await api.post("/auth/session", undefined, { timeout: 70_000 });
+          // Someone may have signed in while this request was on its way.
+          if (get().status === "loading") set({ user: data.user, status: "ready" });
+        } catch {
+          // Any error here means "no answer yet", never "signed out".
+          await sleep(Math.min(1000 * 1.5 ** attempt, 8000));
+        }
       }
-      set({ authUser: response.data });
-      toast.success("Your account is ready");
-      return { signedIn: true };
-    } catch (error) {
-      toast.error(
-        error.response?.data?.message ||
-          (error.code === "ERR_NETWORK"
-            ? "The chat server can't be reached. Start the backend and try again."
-            : "Could not create your account"),
-      );
-      return null;
-    } finally {
-      set({ isSigningUp: false });
-    }
+      clearTimeout(wakingTimer);
+      set({ serverIsWaking: false });
+    })();
+    return sessionRequest;
   },
 
-  login: async (data) => {
-    set({ isLoggingIn: true });
+  setUser: (user) => set({ user, status: "ready" }),
+  patchUser: (changes) => set((state) => ({ user: state.user && { ...state.user, ...changes } })),
+
+  signup: async (form) => {
+    const { data } = await api.post("/auth/signup", form);
+    if (!data.requiresEmailVerification) get().setUser(data);
+    return data;
+  },
+  login: async (form) => {
+    const { data } = await api.post("/auth/login", form);
+    get().setUser(data);
+  },
+  verifyEmail: async (form) => {
+    const { data } = await api.post("/auth/verify-email", form);
+    get().setUser(data);
+  },
+
+  logout: async ({ everywhere = false } = {}) => {
+    const userId = get().user?._id;
     try {
-      const response = await axiosInstance.post("/auth/login", data);
-      set({ authUser: response.data });
-      toast.success("Welcome back");
-      return true;
+      await api.post(everywhere ? "/auth/logout-all" : "/auth/logout");
+      useChatStore.getState().clearOutbox(userId);
+      set({ user: null });
     } catch (error) {
-      toast.error(
-        error.response?.data?.message ||
-          (error.code === "ERR_NETWORK"
-            ? "The chat server can't be reached. Start the backend and try again."
-            : "Could not sign in"),
-      );
-      return false;
-    } finally {
-      set({ isLoggingIn: false });
+      toast.error(errorMessage(error, "Could not sign out"));
     }
   },
 
-  logout: async () => {
-    try {
-      await axiosInstance.post("/auth/logout");
-      set({ authUser: null });
-      toast.success("You're signed out");
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not sign out");
-    }
+  updateProfile: async (changes) => {
+    const { data } = await api.patch("/auth/update-user-profile", changes);
+    get().setUser(data);
   },
-
-  updateProfile: async (data) => {
-    try {
-      const response = await axiosInstance.patch("/auth/update-user-profile", data);
-      set({ authUser: response.data });
-      toast.success("Profile updated");
-      return response.data;
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not update profile");
-      return null;
-    }
-  },
-
   updateProfilePic: async (profilePic) => {
-    try {
-      const response = await axiosInstance.put("/auth/update-profile", { profilePic });
-      set({ authUser: response.data });
-      toast.success("Photo updated");
-      return response.data;
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not update photo");
-      return null;
-    }
+    const { data } = await api.put("/auth/update-profile", { profilePic });
+    get().setUser(data);
   },
 }));

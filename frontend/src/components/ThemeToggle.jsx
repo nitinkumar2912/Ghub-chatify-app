@@ -1,18 +1,16 @@
 import { Moon, Sun } from "lucide-react";
 
-function ThemeToggle({ theme, onToggleTheme }) {
-  const isDark = theme === "dark";
+export default function ThemeToggle({ theme, toggleTheme }) {
+  const label = theme === "dark" ? "Use light theme" : "Use dark theme";
   return (
     <button
-      className="theme-toggle"
+      className="icon-button"
       type="button"
-      onClick={onToggleTheme}
-      aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
+      onClick={toggleTheme}
+      aria-label={label}
+      title={label}
     >
-      {isDark ? <Sun size={16} /> : <Moon size={16} />}
-      <span>{isDark ? "Light mode" : "Dark mode"}</span>
+      {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
     </button>
   );
 }
-
-export default ThemeToggle;
