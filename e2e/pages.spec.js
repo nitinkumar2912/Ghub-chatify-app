@@ -146,3 +146,61 @@ test("the page works when the 3D scene cannot load", async ({ page }) => {
   await expect(page.locator(".scene canvas")).toHaveCount(0);
   expect(problems).toEqual([]);
 });
+
+test.describe("with the service worker", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("the app opens without the server, and says that it is waking up", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    const saved = await page.evaluate(async () => {
+      const [name] = await caches.keys();
+      return (await (await caches.open(name)).keys()).map(({ url }) => new URL(url).pathname);
+    });
+    expect(saved).toContain("/");
+    expect(saved.filter((path) => path.startsWith("/api"))).toEqual([]);
+
+    await context.setOffline(true);
+    // Neither page was opened before, so this also proves that their code was saved.
+    await page.goto("/login");
+    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+    await page.goto("/signup");
+    await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
+    await expect(page.getByText("The server is waking up")).toBeVisible({ timeout: 6000 });
+    await context.setOffline(false);
+    await expect(page.getByText("The server is waking up")).toBeHidden({ timeout: 15_000 });
+  });
+});
+
+test("a web page from the host is not mistaken for being signed out", async ({ page }) => {
+  await signUp(page, uniqueName("Patient"));
+  let isAsleep = true;
+  await page.route("**/api/auth/session", (route) =>
+    isAsleep
+      ? route.fulfill({ status: 200, contentType: "text/html", body: "<h1>Starting</h1>" })
+      : route.continue(),
+  );
+  await page.goto("/chat");
+  await expect(page.getByText("The server is waking up")).toBeVisible({ timeout: 6000 });
+  expect(new URL(page.url()).pathname).toBe("/chat");
+  isAsleep = false;
+  await expect(page.getByRole("searchbox")).toBeVisible({ timeout: 15_000 });
+});
+
+test("after a long wait the page gives up and offers to try again", async ({ page }) => {
+  let isDown = true;
+  await page.route("**/api/auth/session", (route) => (isDown ? route.abort() : route.continue()));
+  await page.clock.install();
+  await page.goto("/login");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(async () => {
+    await page.clock.runFor(20_000);
+    await expect(retry).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 20_000 });
+  isDown = false;
+  await retry.click();
+  await expect(retry).toBeHidden();
+});

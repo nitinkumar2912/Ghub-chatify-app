@@ -7,7 +7,7 @@ module.exports = defineConfig({
   workers: 3,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-  use: { baseURL: "http://localhost:3100", trace: "retain-on-failure" },
+  use: { baseURL: "http://localhost:3100", trace: "retain-on-failure", serviceWorkers: "block" },
   webServer: {
     command: "node e2e/server.js",
     url: "http://localhost:3100/health",
