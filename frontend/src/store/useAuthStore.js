@@ -4,6 +4,7 @@ import { api, errorMessage } from "../lib/api";
 import { useChatStore } from "./useChatStore";
 
 const WAKING_AFTER_MS = 3000;
+const GIVE_UP_AFTER_MS = 150_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let sessionRequest = null;
 
@@ -13,23 +14,34 @@ export const useAuthStore = create((set, get) => ({
   status: "loading",
   /** True while the first answer takes longer than usual, as after a cold start. */
   serverIsWaking: false,
+  /** True after giving up. `loadSession` starts again. */
+  serverIsDown: false,
 
   /** Asks who is signed in, and keeps asking while the server is starting up. */
   loadSession: () => {
     sessionRequest ||= (async () => {
+      const startedAt = Date.now();
+      set({ serverIsDown: false });
       const wakingTimer = setTimeout(() => set({ serverIsWaking: true }), WAKING_AFTER_MS);
       for (let attempt = 0; get().status === "loading"; attempt++) {
         try {
           const { data } = await api.post("/auth/session", undefined, { timeout: 70_000 });
+          // While the server sleeps, Render can answer with its own HTML page.
+          if (data?.user === undefined) throw new Error("This answer is not from our server");
           // Someone may have signed in while this request was on its way.
           if (get().status === "loading") set({ user: data.user, status: "ready" });
         } catch {
           // Any error here means "no answer yet", never "signed out".
+          if (Date.now() - startedAt > GIVE_UP_AFTER_MS) {
+            set({ serverIsDown: true });
+            break;
+          }
           await sleep(Math.min(1000 * 1.5 ** attempt, 8000));
         }
       }
       clearTimeout(wakingTimer);
       set({ serverIsWaking: false });
+      sessionRequest = null;
     })();
     return sessionRequest;
   },

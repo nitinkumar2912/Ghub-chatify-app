@@ -22,7 +22,14 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const COLD_START_WAIT_MS = 8_000;
 const socketOrigins = ENV.ALLOWED_ORIGINS.map((origin) => origin.replace(/^http/, "ws"));
 
+/** Says that the server is awake. It never waits for the database, so uptime monitors can use it. */
 function health(_req, res) {
+  res.set("Cache-Control", "no-store");
+  return res.status(200).json({ ok: true });
+}
+
+/** Says whether requests can be answered, which also needs the database. */
+function readiness(_req, res) {
   const ready = databaseIsReady();
   res.set("Cache-Control", "no-store");
   return res.status(ready ? 200 : 503).json({
@@ -39,6 +46,11 @@ function serveFrontend(app) {
     "/assets",
     express.static(path.join(frontendDist, "assets"), { immutable: true, maxAge: "1y" }),
   );
+  app.get("/sw.js", (_req, res) => {
+    // An old service worker would keep serving an old version of the app.
+    res.set("Cache-Control", "no-cache");
+    return res.sendFile(path.join(frontendDist, "sw.js"));
+  });
   app.use(express.static(frontendDist, { maxAge: "1h", index: false }));
   app.get("*", (req, res, next) => {
     // A missing file must be a 404. Sending index.html for it confuses browsers and crawlers.
@@ -90,7 +102,9 @@ export function createApp() {
       },
     }),
   );
-  app.get(["/health", "/api/health"], health);
+  // Before the rate limits and sign-in checks, so a monitor is never turned away.
+  app.get("/health", health);
+  app.get("/api/health", readiness);
 
   const api = express.Router();
   api.use(cors({ origin: ENV.ALLOWED_ORIGINS, credentials: true }));

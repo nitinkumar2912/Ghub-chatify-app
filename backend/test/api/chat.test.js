@@ -207,6 +207,15 @@ test("malformed socket events are ignored and the server keeps running", async (
   assert.equal((await fetch(`${app.origin}/health`)).status, 200);
 });
 
+test("the health check answers without a database, a session or a rate limit", async () => {
+  const response = await fetch(`${app.origin}/health`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.equal(response.headers.get("ratelimit"), null);
+  assert.equal((await fetch(`${app.origin}/health`, { method: "HEAD" })).status, 200);
+  assert.equal((await fetch(`${app.origin}/api/health`)).status, 200);
+});
+
 test("sockets need a session", async () => {
   await assert.rejects(app.client().socket(), /UNAUTHENTICATED/);
 });
