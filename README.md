@@ -83,7 +83,7 @@ One service serves both the API and the frontend. On Render: build with `npm run
 
 **Email.** `onboarding@resend.dev` only delivers to the owner of the Resend account. For everyone else, verify a domain in Resend, or verify a single sender address in Brevo. Render's free plan blocks SMTP ports, so both are called over HTTPS.
 
-**Cold starts.** Render's free plan stops the server after 15 quiet minutes. An uptime monitor that requests `/health` every 10 minutes keeps it awake.
+**Cold starts.** Render's free plan stops the server after 15 quiet minutes. A service worker opens the app from the browser meanwhile, and an uptime monitor on `/health` keeps the server awake. [DEPLOY_NOTES.md](DEPLOY_NOTES.md) explains the setup and the limits.
 
 **Separate frontend.** The frontend can go on Vercel, Netlify or Cloudflare Pages with `VITE_API_URL` set, and `CLIENT_URL` on the API. Use subdomains of one domain, such as `app.example.com` and `api.example.com`. On unrelated domains you would need `COOKIE_SAME_SITE=none`, and Safari blocks those cookies.
 
