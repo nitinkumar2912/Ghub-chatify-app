@@ -1,7 +1,6 @@
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
-import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
@@ -13,6 +12,8 @@ import { assertRequiredEnvironment, ENV } from "./lib/env.js";
 import Message from "./models/Message.js";
 import Session from "./models/Session.js";
 import User from "./models/User.js";
+import { logger } from "./lib/logger.js";
+import { apiLimiter } from "./lib/rateLimits.js";
 import { isRequestOriginAllowed } from "./lib/origin.js";
 import authRoutes from "./routes/auth.route.js";
 import messageRoutes from "./routes/message.route.js";
@@ -63,16 +64,7 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: "12mb" }));
 app.use(cookieParser());
-app.use(
-  "/api",
-  rateLimit({
-    windowMs: 60 * 1000,
-    limit: 300,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    message: { message: "Too many requests. Please slow down." },
-  }),
-);
+app.use("/api", apiLimiter);
 
 app.get("/api/health", (_req, res) => {
   const databaseReady = mongoose.connection.readyState === 1;
@@ -187,7 +179,8 @@ io.on("connection", async (socket) => {
     );
   }
 
-  socket.on("typing:update", async ({ toUserId, isTyping } = {}) => {
+  socket.on("typing:update", async (payload) => {
+    const { toUserId, isTyping } = payload ?? {};
     if (
       !mongoose.Types.ObjectId.isValid(toUserId) ||
       toUserId === userId ||
@@ -205,7 +198,8 @@ io.on("connection", async (socket) => {
     io.to(`user:${toUserId}`).emit("typing:update", { userId, isTyping: Boolean(isTyping) });
   });
 
-  socket.on("message:read", async ({ withUserId, userId: legacySenderId } = {}) => {
+  socket.on("message:read", async (payload) => {
+    const { withUserId, userId: legacySenderId } = payload ?? {};
     const senderId = withUserId || legacySenderId;
     if (!mongoose.Types.ObjectId.isValid(senderId) || senderId === userId) return;
     try {
@@ -257,6 +251,9 @@ async function startServer() {
     console.error(JSON.stringify({ level: "error", event: "mongo_connect_failed", reason }));
   }
 }
+
+// A bug in one request must not disconnect everyone else.
+process.on("unhandledRejection", (error) => logger.error("unhandled_rejection", error));
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {

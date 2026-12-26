@@ -1,5 +1,4 @@
 import express from "express";
-import { rateLimit } from "express-rate-limit";
 import {
   login,
   logout,
@@ -13,35 +12,29 @@ import {
   verifyEmail,
 } from "../controllers/auth.controller.js";
 import { protectRoute } from "../middleware/auth.middleware.js";
+import { asyncHandler } from "../lib/asyncHandler.js";
+import {
+  emailRequestLimiter,
+  loginLimiters,
+  sessionLimiter,
+  signupLimiter,
+  tokenLimiter,
+} from "../lib/rateLimits.js";
 import { arcjetProtection } from "../middleware/arcjet.middleware.js";
 
 const router = express.Router();
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  message: { message: "Too many sign-in attempts. Please wait a few minutes." },
-});
-const recoveryLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  limit: 5,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  message: { message: "Too many recovery requests. Please try again later." },
-});
 
 router.use(arcjetProtection);
-router.post("/signup", authLimiter, signup);
-router.post("/login", authLimiter, login);
-router.post("/refresh", authLimiter, refresh);
-router.post("/verify-email", recoveryLimiter, verifyEmail);
-router.post("/resend-verification", recoveryLimiter, resendVerification);
-router.post("/forgot-password", recoveryLimiter, requestPasswordReset);
-router.post("/reset-password", recoveryLimiter, resetPassword);
-router.post("/logout", logout);
-router.put("/update-profile", protectRoute, updateProfile);
-router.patch("/update-user-profile", protectRoute, updateUserProfile);
+router.post("/signup", signupLimiter, asyncHandler(signup));
+router.post("/login", loginLimiters, asyncHandler(login));
+router.post("/refresh", sessionLimiter, asyncHandler(refresh));
+router.post("/verify-email", tokenLimiter, asyncHandler(verifyEmail));
+router.post("/resend-verification", emailRequestLimiter, asyncHandler(resendVerification));
+router.post("/forgot-password", emailRequestLimiter, asyncHandler(requestPasswordReset));
+router.post("/reset-password", tokenLimiter, asyncHandler(resetPassword));
+router.post("/logout", asyncHandler(logout));
+router.put("/update-profile", protectRoute, asyncHandler(updateProfile));
+router.patch("/update-user-profile", protectRoute, asyncHandler(updateUserProfile));
 router.get("/check", protectRoute, (req, res) => res.status(200).json(req.user));
 
 export default router;

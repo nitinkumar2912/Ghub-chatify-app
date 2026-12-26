@@ -329,7 +329,7 @@ export const updateUserProfile = async (req, res) => {
     if (username) updates.username = username;
     else unsetUsername = true;
   }
-  if (req.body.notificationPrefs !== undefined && typeof req.body.notificationPrefs === "object") {
+  if (req.body.notificationPrefs && typeof req.body.notificationPrefs === "object") {
     const prefs = {};
     if (typeof req.body.notificationPrefs.sound === "boolean")
       prefs["notificationPrefs.sound"] = req.body.notificationPrefs.sound;

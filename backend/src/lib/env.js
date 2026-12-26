@@ -18,6 +18,8 @@ export const ENV = {
     process.env.EMAIL_VERIFICATION_REQUIRED?.toLowerCase() === "true" ||
     (process.env.NODE_ENV === "production" &&
       process.env.EMAIL_VERIFICATION_REQUIRED?.toLowerCase() !== "false"),
+  // Render always runs behind Cloudflare, which overwrites this header on every request.
+  CLIENT_IP_HEADER: process.env.CLIENT_IP_HEADER ?? (process.env.RENDER ? "cf-connecting-ip" : ""),
   RESEND_API_KEY: process.env.RESEND_API_KEY,
   EMAIL_FROM: process.env.EMAIL_FROM,
   EMAIL_FROM_NAME: process.env.EMAIL_FROM_NAME || "mingle",
