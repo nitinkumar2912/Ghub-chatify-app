@@ -131,3 +131,18 @@ test("crawlers and browsers get the right files", async ({ request }) => {
   const script = home.text.match(/src="(\/assets\/[^"]+)"/)[1];
   expect((await get(script)).headers["cache-control"]).toContain("immutable");
 });
+
+test("the page works when the 3D scene cannot load", async ({ page }) => {
+  const problems = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  await page.route(/bubbleScene/, (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Write to Maya" }).fill("Hi Maya");
+  await page
+    .getByRole("region", { name: "Try the chat" })
+    .getByRole("button", { name: "Send" })
+    .click();
+  await expect(page.getByRole("log").getByText("Hi Maya")).toBeVisible();
+  await expect(page.locator(".scene canvas")).toHaveCount(0);
+  expect(problems).toEqual([]);
+});

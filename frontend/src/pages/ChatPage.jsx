@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import Conversation from "../components/chat/Conversation";
 import Sidebar from "../components/chat/Sidebar";
 import { LogoMark } from "../components/Logo";
+import Scene3D from "../components/Scene3D";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { idOf } from "../lib/format";
 import { useChatStore } from "../store/useChatStore";
@@ -43,7 +44,9 @@ export default function ChatPage(themeProps) {
           <Conversation key={activeId} />
         ) : (
           <div className="conversation-empty">
-            <LogoMark size={56} />
+            <div className="empty-scene">
+              <Scene3D layout="empty" minWidth={761} fallback={<LogoMark size={72} />} />
+            </div>
             <h1>Who’s on your mind?</h1>
             <p>Choose a chat, or find someone by name or username.</p>
             <button

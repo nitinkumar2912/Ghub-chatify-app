@@ -2,6 +2,7 @@ import { ArrowRight, Check, CheckCheck, Clock, Pin, Search } from "lucide-react"
 import { Link } from "react-router-dom";
 import HeroDemo from "../components/HeroDemo";
 import Logo from "../components/Logo";
+import Scene3D from "../components/Scene3D";
 import ThemeToggle from "../components/ThemeToggle";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useAuthStore } from "../store/useAuthStore";
@@ -39,6 +40,7 @@ export default function HomePage({ theme, toggleTheme }) {
 
       <main>
         <section className="hero">
+          <Scene3D layout="hero" />
           <div className="hero-copy">
             <h1>
               Good things happen when we <em>mingle.</em>
@@ -72,17 +74,19 @@ export default function HomePage({ theme, toggleTheme }) {
                 light up when they’ve been read.
               </p>
             </div>
-            <ul className="feature-art receipts-art" aria-hidden="true">
-              <li>
-                <Check size={18} /> Sent
-              </li>
-              <li>
-                <CheckCheck size={18} /> Delivered
-              </li>
-              <li data-read>
-                <CheckCheck size={18} /> Read
-              </li>
-            </ul>
+            <div className="feature-stage">
+              <ul className="feature-art receipts-art" aria-hidden="true">
+                <li>
+                  <Check size={18} /> Sent
+                </li>
+                <li>
+                  <CheckCheck size={18} /> Delivered
+                </li>
+                <li data-read>
+                  <CheckCheck size={18} /> Read
+                </li>
+              </ul>
+            </div>
           </article>
 
           <article className="feature flip">
@@ -93,20 +97,22 @@ export default function HomePage({ theme, toggleTheme }) {
                 order and only once, when you’re back.
               </p>
             </div>
-            <div className="feature-art" aria-hidden="true">
-              <p className="bubble mine">
-                Train’s in a tunnel, back in five
-                <span className="receipt">
-                  <Clock size={15} />
-                </span>
-              </p>
-              <p className="bubble mine">
-                Save me a seat!
-                <span className="receipt">
-                  <Clock size={15} />
-                </span>
-              </p>
-              <small>Waiting for a connection</small>
+            <div className="feature-stage">
+              <div className="feature-art" aria-hidden="true">
+                <p className="bubble mine">
+                  Train’s in a tunnel, back in five
+                  <span className="receipt">
+                    <Clock size={15} />
+                  </span>
+                </p>
+                <p className="bubble mine">
+                  Save me a seat!
+                  <span className="receipt">
+                    <Clock size={15} />
+                  </span>
+                </p>
+                <small>Waiting for a connection</small>
+              </div>
             </div>
           </article>
 
@@ -118,16 +124,18 @@ export default function HomePage({ theme, toggleTheme }) {
                 straight to the message.
               </p>
             </div>
-            <div className="feature-art" aria-hidden="true">
-              <p className="art-search">
-                <Search size={16} /> noodle
-              </p>
-              <p className="bubble theirs">
-                The <mark>noodle</mark> place is behind the station, blue door
-              </p>
-              <small>
-                <Pin size={13} /> Pinned
-              </small>
+            <div className="feature-stage">
+              <div className="feature-art" aria-hidden="true">
+                <p className="art-search">
+                  <Search size={16} /> noodle
+                </p>
+                <p className="bubble theirs">
+                  The <mark>noodle</mark> place is behind the station, blue door
+                </p>
+                <small>
+                  <Pin size={13} /> Pinned
+                </small>
+              </div>
             </div>
           </article>
         </section>
@@ -147,6 +155,7 @@ export default function HomePage({ theme, toggleTheme }) {
         </section>
 
         <section className="closing">
+          <Scene3D layout="closing" minWidth={881} />
           <h2>
             Someone would love to <em>hear from you.</em>
           </h2>

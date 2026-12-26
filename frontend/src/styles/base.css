@@ -2,46 +2,48 @@
   --font-text: "Inter Variable", system-ui, sans-serif;
   --font-display: "Instrument Serif", Georgia, serif;
 
-  --bg: #0e0c16;
-  --surface: #15121f;
-  --raised: #1f1b2c;
-  --line: #2f2942;
-  --text: #f4f1fb;
-  --muted: #aaa2be;
-  --accent: #c0a9ff;
-  --accent-hover: #d2c1ff;
-  --on-accent: #1a1230;
-  --mine: #5b3fbe;
-  --on-mine: #ffffff;
-  --theirs: #241f34;
-  --warm: #ffb08f;
-  --online: #5fd39a;
+  /* Black and white. Red is the one exception, kept for errors and deleting. */
+  --bg: #000000;
+  --surface: #0b0b0b;
+  --raised: #1a1a1a;
+  --line: #2b2b2b;
+  --text: #fafafa;
+  --muted: #a3a3a3;
+  --accent: #ffffff;
+  --accent-hover: #d9d9d9;
+  --on-accent: #000000;
+  --mine: #ffffff;
+  --on-mine: #000000;
+  --theirs: #1f1f1f;
+  --warm: #d6d6d6;
+  --online: #ffffff;
   --danger: #ff9a9a;
   --danger-bg: #a8323e;
-  --shadow: 0 24px 60px rgb(4 2 12 / 0.5);
-  --mark-back: #ffb08f;
-  --mark-front: #c0a9ff;
+  --shadow: 0 24px 60px rgb(0 0 0 / 0.7);
+  --mark-back: #7d7d7d;
+  --mark-front: #ffffff;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --bg: #f6f3fa;
-  --surface: #ffffff;
-  --raised: #f0ebf8;
-  --line: #ddd5ea;
-  --text: #221b33;
-  --muted: #655c78;
-  --accent: #6641c9;
-  --accent-hover: #5432b0;
+  --bg: #ffffff;
+  --surface: #fafafa;
+  --raised: #efefef;
+  --line: #dcdcdc;
+  --text: #0a0a0a;
+  --muted: #5c5c5c;
+  --accent: #0a0a0a;
+  --accent-hover: #333333;
   --on-accent: #ffffff;
-  --mine: #6641c9;
-  --theirs: #ece6f6;
-  --warm: #b8481d;
-  --online: #1f9a5d;
+  --mine: #0a0a0a;
+  --on-mine: #ffffff;
+  --theirs: #ebebeb;
+  --warm: #3d3d3d;
+  --online: #0a0a0a;
   --danger: #b3202f;
   --danger-bg: #b3202f;
-  --shadow: 0 24px 60px rgb(66 46 110 / 0.16);
-  --mark-back: #ff9a73;
-  --mark-front: #6641c9;
+  --shadow: 0 24px 60px rgb(0 0 0 / 0.16);
+  --mark-back: #a3a3a3;
+  --mark-front: #0a0a0a;
   color-scheme: light;
 }
 
@@ -103,7 +105,9 @@ p {
   white-space: nowrap;
   transition:
     background 0.15s,
-    border-color 0.15s;
+    border-color 0.15s,
+    translate 0.15s,
+    box-shadow 0.15s;
 }
 .button:hover:not(:disabled) {
   background: var(--raised);
@@ -118,6 +122,18 @@ p {
 }
 .button.primary:hover:not(:disabled) {
   background: var(--accent-hover);
+}
+/* The main button has a solid edge, and goes down when it is pressed. */
+.button.primary.large {
+  box-shadow: 0 5px 0 var(--mark-back);
+}
+.button.primary.large:hover {
+  translate: 0 -2px;
+  box-shadow: 0 7px 0 var(--mark-back);
+}
+.button.primary.large:active {
+  translate: 0 5px;
+  box-shadow: 0 0 0 var(--mark-back);
 }
 .button.danger {
   border-color: transparent;
@@ -177,26 +193,26 @@ p {
   width: var(--size);
   height: var(--size);
   border-radius: 50%;
-  background: #cdbbff;
-  color: #2a1d52;
+  background: #e8e8e8;
+  color: #111111;
   font-size: calc(var(--size) * 0.36);
   font-weight: 650;
 }
 .avatar[data-tone="1"] {
-  background: #ffc3aa;
-  color: #58230d;
+  background: #bdbdbd;
+  color: #111111;
 }
 .avatar[data-tone="2"] {
-  background: #aee3c8;
-  color: #0f4128;
+  background: #8f8f8f;
+  color: #000000;
 }
 .avatar[data-tone="3"] {
-  background: #b3d4ff;
-  color: #14365f;
+  background: #4a4a4a;
+  color: #ffffff;
 }
 .avatar[data-tone="4"] {
-  background: #f3c4e2;
-  color: #571b40;
+  background: #2e2e2e;
+  color: #ffffff;
 }
 .avatar img {
   width: 100%;
@@ -306,7 +322,7 @@ p {
   max-width: calc(100vw - 32px);
 }
 .dialog::backdrop {
-  background: rgb(6 4 14 / 0.7);
+  background: rgb(0 0 0 / 0.75);
 }
 .dialog-body {
   display: grid;
@@ -335,6 +351,36 @@ p {
   max-height: 75dvh;
   border-radius: 12px;
   object-fit: contain;
+}
+
+/* The WebGL layer sits behind the content and never takes clicks. */
+.scene {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+.scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: scene-in 0.6s ease-out;
+}
+@keyframes scene-in {
+  from {
+    opacity: 0;
+  }
+}
+/* useTilt sets --rx and --ry from the pointer. */
+.tilt {
+  transform: perspective(1100px) rotateX(calc(var(--rx, 0deg) + var(--rest-x, 0deg)))
+    rotateY(calc(var(--ry, 0deg) + var(--rest-y, 0deg)));
+  transform-style: preserve-3d;
+  transition: transform 0.35s ease-out;
+}
+.tilt:focus-within {
+  --rest-x: 0deg !important;
+  --rest-y: 0deg !important;
 }
 
 .spinner {

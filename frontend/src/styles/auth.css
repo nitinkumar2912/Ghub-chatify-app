@@ -51,22 +51,15 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  position: relative;
   gap: 40px;
   margin: 16px 16px 16px 0;
   padding: clamp(32px, 5vw, 64px);
   border-radius: 28px;
-  background:
-    radial-gradient(
-      70% 60% at 100% 100%,
-      color-mix(in srgb, var(--warm) 30%, transparent),
-      transparent
-    ),
-    radial-gradient(
-      80% 70% at 0% 0%,
-      color-mix(in srgb, var(--accent) 34%, transparent),
-      transparent
-    ),
-    var(--surface);
+  border: 1px solid var(--line);
+  background: radial-gradient(90% 70% at 70% 0%, var(--raised), var(--surface));
+  isolation: isolate;
+  overflow: hidden;
 }
 .auth-art-thread {
   display: flex;
@@ -74,6 +67,9 @@
   gap: 10px;
   margin-block: auto;
   font-size: 1.05rem;
+  filter: grayscale(1);
+  --rest-y: -12deg;
+  --rest-x: 6deg;
 }
 .auth-art .bubble.theirs {
   align-self: flex-start;

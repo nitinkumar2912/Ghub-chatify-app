@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckCheck, SendHorizontal } from "lucide-react";
+import { useTilt } from "../hooks/useTilt";
 import Avatar from "./Avatar";
 
 const MAYA = { _id: "000000000001", fullName: "Maya" };
@@ -23,6 +24,7 @@ export default function HeroDemo() {
   const replyCount = useRef(0);
   const timer = useRef(null);
   const threadRef = useRef(null);
+  const tiltRef = useTilt();
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     threadRef.current.scrollTop = threadRef.current.scrollHeight;
@@ -49,7 +51,7 @@ export default function HeroDemo() {
     );
 
   return (
-    <section className="demo" aria-label="Try the chat">
+    <section className="demo tilt" ref={tiltRef} aria-label="Try the chat">
       <header>
         <Avatar person={MAYA} size={40} online />
         <div>

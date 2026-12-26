@@ -1,7 +1,10 @@
+import { useTilt } from "../hooks/useTilt";
 import Logo from "./Logo";
+import Scene3D from "./Scene3D";
 import ThemeToggle from "./ThemeToggle";
 
 export default function AuthLayout({ theme, toggleTheme, title, subtitle, children }) {
+  const tiltRef = useTilt();
   return (
     <div className="auth">
       <div className="auth-main">
@@ -16,7 +19,8 @@ export default function AuthLayout({ theme, toggleTheme, title, subtitle, childr
         </main>
       </div>
       <aside className="auth-art" aria-hidden="true">
-        <div className="auth-art-thread">
+        <Scene3D layout="auth" minWidth={961} />
+        <div className="auth-art-thread tilt" ref={tiltRef}>
           <p className="bubble theirs">Made it home. The rain waited for me.</p>
           <p className="bubble mine">Told you it would ☔</p>
           <p className="bubble theirs">Same time next week?</p>

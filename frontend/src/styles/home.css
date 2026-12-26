@@ -1,7 +1,6 @@
 .home {
-  --gutter: clamp(20px, 5vw, 64px);
-  max-width: 1280px;
-  margin-inline: auto;
+  /* The page is full width for the 3D scenes, and the gutter keeps the text column at 1152px. */
+  --gutter: max(clamp(20px, 5vw, 64px), calc(50vw - 576px));
   overflow-x: clip;
   isolation: isolate;
 }
@@ -20,8 +19,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 16px var(--gutter);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(12px);
+  background: linear-gradient(var(--bg) 55%, transparent);
 }
 .home-top nav {
   display: flex;
@@ -42,8 +40,13 @@
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
   align-items: center;
   gap: clamp(36px, 6vw, 88px);
+  position: relative;
   min-height: min(760px, calc(100dvh - 76px));
   padding: 40px var(--gutter) 72px;
+}
+.hero .scene {
+  inset: -76px 0 -60px;
+  mask-image: linear-gradient(#000 80%, transparent);
 }
 .hero h1 {
   font-size: clamp(2.6rem, 5.6vw, 4.6rem);
@@ -66,17 +69,29 @@
   border: 1px solid var(--line);
   border-radius: 26px;
   background: var(--surface);
+  box-shadow: var(--shadow);
+  --rest-x: 5deg;
+  --rest-y: -14deg;
 }
-.demo::before {
+/* Two empty cards behind the demo give it depth. */
+.demo::before,
+.demo::after {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -14% -18%;
-  background:
-    radial-gradient(closest-side, color-mix(in srgb, var(--accent) 48%, transparent), transparent)
-      30% 20% / 80% 80% no-repeat,
-    radial-gradient(closest-side, color-mix(in srgb, var(--warm) 38%, transparent), transparent)
-      100% 100% / 65% 65% no-repeat;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--text) 32%, transparent);
+  border-radius: inherit;
+  background: var(--surface);
+  transform: translate3d(16px, -18px, -50px);
+}
+.demo::after {
+  opacity: 0.6;
+  transform: translate3d(32px, -36px, -100px);
+}
+.demo-thread,
+.feature-art {
+  filter: grayscale(1);
 }
 .demo header {
   display: flex;
@@ -129,8 +144,7 @@
 @keyframes arrive {
   from {
     opacity: 0;
-    translate: 0 14px;
-    scale: 0.96;
+    transform: perspective(600px) translate3d(0, 18px, -120px) rotateX(-50deg);
   }
 }
 .demo .composer-row {
@@ -178,6 +192,7 @@
   gap: 8px;
   min-height: 230px;
   padding: 28px;
+  border: 1px solid var(--line);
   border-radius: 24px;
   background: var(--surface);
 }
@@ -218,8 +233,8 @@
 }
 .feature-art mark {
   border-radius: 4px;
-  background: color-mix(in srgb, var(--warm) 40%, transparent);
-  color: inherit;
+  background: var(--text);
+  color: var(--bg);
 }
 
 .how ol {
@@ -248,6 +263,7 @@
   color: var(--muted);
 }
 .closing {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 32px;
@@ -267,6 +283,36 @@
   color: var(--text);
 }
 
+/* Cards stand up as they scroll into view. Browsers without this feature show them in place. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .feature-stage,
+    .how li {
+      animation: stand-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 38%;
+    }
+    .feature-stage {
+      --from: rotateY(-38deg) translateX(-40px);
+    }
+    .feature:not(.flip) .feature-stage {
+      --from: rotateY(38deg) translateX(40px);
+    }
+    .how li {
+      --from: rotateX(-55deg) translateY(50px);
+      transform-origin: top;
+    }
+  }
+}
+@keyframes stand-up {
+  from {
+    transform: perspective(1000px) var(--from);
+  }
+  to {
+    transform: perspective(1000px);
+  }
+}
+
 @media (max-width: 880px) {
   .home-top-link {
     display: none;
@@ -277,6 +323,8 @@
   }
   .demo {
     height: 420px;
+    --rest-x: 4deg;
+    --rest-y: 0deg;
   }
   .feature,
   .how ol {
