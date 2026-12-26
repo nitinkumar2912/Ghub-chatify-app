@@ -43,7 +43,7 @@
 
 ## Features
 
-|                              |                                                                                                                                |
+| Feature                      | What it does                                                                                                                   |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | 💬 **Live chat**             | Messages, typing, online status, and sent, delivered and read ticks. Replies, reactions, pins, edit, delete, photos.           |
 | 📶 **Works on bad networks** | Messages written offline wait in an outbox, then go out in order and only once. Missed messages are fetched after a reconnect. |
