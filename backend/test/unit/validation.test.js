@@ -6,7 +6,7 @@ import {
   muteSchema,
   paginationSchema,
   signupSchema,
-} from "../src/lib/validation.js";
+} from "../../src/lib/validation.js";
 
 test("signup input is normalized and enforces the new-account password policy", () => {
   const result = signupSchema.safeParse({

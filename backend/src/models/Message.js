@@ -37,11 +37,19 @@ const messageSchema = new mongoose.Schema(
 );
 messageSchema.index({ senderId: 1, receiverId: 1, createdAt: -1, _id: -1 });
 messageSchema.index({ receiverId: 1, senderId: 1, createdAt: -1, _id: -1 });
+// Small indexes for the two "what is still waiting?" questions asked on every connection.
+messageSchema.index(
+  { receiverId: 1, senderId: 1 },
+  { name: "unread", partialFilterExpression: { isRead: false } },
+);
+messageSchema.index(
+  { receiverId: 1 },
+  { name: "undelivered", partialFilterExpression: { deliveredAt: null } },
+);
 messageSchema.index(
   { senderId: 1, clientMessageId: 1 },
   { unique: true, partialFilterExpression: { clientMessageId: { $type: "string" } } },
 );
-messageSchema.index({ text: "text" });
 
 const Message = mongoose.model("Message", messageSchema);
 

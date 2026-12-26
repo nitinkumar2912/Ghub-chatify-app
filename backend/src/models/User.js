@@ -18,13 +18,14 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: true,
-      minLength: 6,
     },
     emailVerified: { type: Boolean, default: true },
-    emailVerificationTokenHash: { type: String, select: false, default: null },
-    emailVerificationExpiresAt: { type: Date, select: false, default: null },
-    passwordResetTokenHash: { type: String, select: false, default: null },
-    passwordResetExpiresAt: { type: Date, select: false, default: null },
+    emailVerificationTokenHash: { type: String, select: false },
+    emailVerificationExpiresAt: { type: Date, select: false },
+    verificationSentAt: { type: Date, select: false },
+    passwordResetTokenHash: { type: String, select: false },
+    passwordResetExpiresAt: { type: Date, select: false },
+    passwordResetSentAt: { type: Date, select: false },
     profilePic: {
       type: String,
       default: "",
@@ -39,7 +40,6 @@ const userSchema = new mongoose.Schema(
       maxLength: 30,
     },
     lastSeen: { type: Date, default: Date.now },
-    status: { type: String, enum: ["online", "offline", "away", "busy"], default: "offline" },
     notificationPrefs: {
       sound: { type: Boolean, default: true },
       desktop: { type: Boolean, default: false },
@@ -51,7 +51,9 @@ const userSchema = new mongoose.Schema(
   { timestamps: true }, //createdAt & updatedAt
 );
 
-userSchema.index({ fullName: "text", email: "text" });
+userSchema.index({ fullName: 1 });
+userSchema.index({ emailVerificationTokenHash: 1 }, { sparse: true });
+userSchema.index({ passwordResetTokenHash: 1 }, { sparse: true });
 userSchema.index({ blockedUsers: 1 });
 
 const User = mongoose.model("User", userSchema);
