@@ -20,34 +20,41 @@ const FIELD_OF_VIEW = 35;
 // x and y go from -1 to 1 across the visible area, so a layout fits any screen shape.
 const LAYOUTS = {
   hero: [
-    { x: 0.08, y: 0.5, z: -1.5, size: 0.62, look: "white", flip: true },
-    { x: 0.9, y: 0.58, z: -1, size: 0.75, look: "chrome", dots: true },
-    { x: 0.9, y: -0.5, z: 0, size: 0.7, look: "white" },
-    { x: 0.12, y: -0.6, z: -0.5, size: 0.75, look: "black", dots: true },
-    { x: 0.5, y: -0.78, z: -3, size: 0.6, look: "chrome", flip: true },
-    { x: -0.62, y: -0.74, z: -4, size: 0.6, look: "black", flip: true },
+    { x: -0.8, y: 0.5, z: -1, size: 0.6, look: "lime", dots: true },
+    { x: 0.8, y: 0.52, z: -1.5, size: 0.6, look: "chrome", flip: true },
+    { x: -0.61, y: 0.2, z: -5, size: 0.4, look: "black", flip: true },
+    { x: 0.61, y: 0.18, z: -5, size: 0.4, look: "white", dots: true },
   ],
+  // On a narrow screen a pair sits above the headline, where there is no text to cover.
   heroNarrow: [
-    { x: 0.74, y: 0.64, z: -2, size: 0.3, look: "chrome", dots: true },
-    { x: -0.7, y: -0.84, z: -2, size: 0.4, look: "white" },
+    { x: -0.09, y: 0.74, z: -1, size: 0.34, look: "lime", dots: true },
+    { x: 0.13, y: 0.79, z: -3, size: 0.34, look: "chrome", flip: true },
   ],
   auth: [
-    { x: -0.5, y: 0.72, z: -1, size: 0.85, look: "white", dots: true },
+    { x: -0.5, y: 0.72, z: -1, size: 0.85, look: "lime", dots: true },
     { x: 0.62, y: 0.62, z: -3, size: 0.8, look: "black", flip: true },
-    { x: -0.72, y: -0.42, z: -3, size: 0.75, look: "chrome" },
-    { x: 0.7, y: -0.5, z: -1.5, size: 0.7, look: "black", dots: true, flip: true },
+    { x: -0.62, y: -0.42, z: -3, size: 0.75, look: "chrome" },
+    { x: 0.6, y: -0.5, z: -1.5, size: 0.7, look: "black", dots: true, flip: true },
   ],
   closing: [
-    { x: -0.78, y: 0.2, z: -1, size: 1.1, look: "white", dots: true },
+    { x: -0.78, y: 0.2, z: -1, size: 1.1, look: "lime", dots: true },
     { x: 0.8, y: -0.1, z: -1, size: 1.1, look: "chrome", flip: true },
   ],
   empty: [
-    { x: -0.28, y: 0.02, z: 0, size: 1.35, look: "white", dots: true },
+    { x: -0.28, y: 0.02, z: 0, size: 1.35, look: "lime", dots: true },
     { x: 0.42, y: 0.12, z: -2.5, size: 1.3, look: "black", flip: true },
   ],
 };
 
 const LOOKS = {
+  // Tone mapping would wash the lime out.
+  lime: {
+    color: "#a6e000",
+    emissive: "#5c8200",
+    roughness: 0.32,
+    metalness: 0,
+    toneMapped: false,
+  },
   white: { color: "#c9c9c9", roughness: 0.38, metalness: 0 },
   black: { color: "#101010", roughness: 0.16, metalness: 0.2 },
   chrome: { color: "#e6e6e6", roughness: 0.1, metalness: 1 },
@@ -163,7 +170,7 @@ export function startBubbleScene(container, layoutName) {
     renderer.setSize(clientWidth, clientHeight, false);
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
-    build(layoutName === "hero" && clientWidth < 880 ? "heroNarrow" : layoutName);
+    build(layoutName === "hero" && clientWidth <= 1180 ? "heroNarrow" : layoutName);
     if (!frame) draw(performance.now());
   }
 

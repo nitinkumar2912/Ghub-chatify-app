@@ -4,30 +4,44 @@
   overflow-x: clip;
   isolation: isolate;
 }
-.home em {
-  color: var(--accent);
+.home h1,
+.home section > h2 {
   font-family: var(--font-display);
-  font-size: 1.12em;
   font-weight: 400;
   letter-spacing: -0.02em;
+}
+.home em {
+  color: var(--accent);
+}
+/* Dark text on a lime marker line, because lime text is hard to read on white. */
+:root[data-theme="light"] .home em {
+  background: linear-gradient(transparent 58%, var(--fill) 58% 88%, transparent 88%);
+  color: var(--text);
 }
 .home-top {
   position: sticky;
   z-index: 10;
   top: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   padding: 16px var(--gutter);
   background: linear-gradient(var(--bg) 55%, transparent);
 }
 .home-top nav {
+  display: contents;
+}
+.home-top-actions {
   display: flex;
   align-items: center;
+  justify-self: end;
   gap: 8px;
 }
+.home-top .button {
+  border-radius: 99px;
+}
 .home-top-link {
-  padding: 8px 12px;
+  padding: 8px 14px;
   color: var(--muted);
   font-size: 0.94rem;
 }
@@ -36,62 +50,230 @@
 }
 
 .hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  align-items: center;
-  gap: clamp(36px, 6vw, 88px);
   position: relative;
-  min-height: min(760px, calc(100dvh - 76px));
-  padding: 40px var(--gutter) 72px;
+  display: grid;
+  justify-items: center;
+  gap: 52px;
+  padding: clamp(28px, 5vh, 64px) var(--gutter) 0;
+  overflow: clip;
+  text-align: center;
 }
 .hero .scene {
-  inset: -76px 0 -60px;
-  mask-image: linear-gradient(#000 80%, transparent);
+  inset: -76px 0 0;
+}
+.hero-copy {
+  display: grid;
+  justify-items: center;
+  max-width: 780px;
 }
 .hero h1 {
-  font-size: clamp(2.6rem, 5.6vw, 4.6rem);
-  font-weight: 600;
-  line-height: 1.03;
-  letter-spacing: -0.045em;
+  font-size: clamp(3.1rem, 7.4vw, 6rem);
+  line-height: 0.98;
 }
 .hero-copy > p {
   max-width: 34em;
-  margin: 24px 0 32px;
+  margin: 24px 0 30px;
   color: var(--muted);
-  font-size: 1.12rem;
+  font-size: 1.1rem;
+}
+.hero .button-row {
+  justify-content: center;
+}
+
+/* Lime light that rises behind the cards. */
+.glow {
+  position: absolute;
+  z-index: -2;
+  inset: 12% 0 0;
+  border-bottom: 1px solid var(--accent);
+  background: radial-gradient(56% 74% at 50% 100%, rgb(198 244 50 / 0.72), transparent);
+  pointer-events: none;
+}
+.glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 30px,
+    rgb(198 244 50 / 0.75) 74px,
+    transparent 118px 150px,
+    rgb(233 255 160 / 0.6) 172px,
+    transparent 210px 260px
+  );
+  mask-image: radial-gradient(44% 96% at 50% 100%, #000 25%, transparent);
+  filter: blur(16px);
+  animation: beams 9s ease-in-out infinite alternate;
+}
+@keyframes beams {
+  from {
+    transform: translateX(-26px) scaleY(0.9);
+  }
+  to {
+    transform: translateX(26px) scaleY(1.06);
+  }
+}
+
+.facts {
+  position: absolute;
+  top: clamp(250px, 38vh, 330px);
+  display: grid;
+  gap: 26px;
+  text-align: left;
+}
+.facts.start {
+  left: var(--gutter);
+}
+.facts.end {
+  right: var(--gutter);
+  text-align: right;
+}
+.facts dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.facts dd {
+  font: 400 2.1rem/1.1 var(--font-display);
+}
+.facts div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+/* Three cards on a stage. The one in the middle works, the others are pictures. */
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 30px;
+  width: 100%;
+  text-align: left;
+}
+.stage-card {
+  height: 340px;
+  padding: 20px;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  transform: perspective(1100px) rotateY(var(--turn)) rotateX(5deg);
+  animation: rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards 0.1s;
+}
+.stage-card.start {
+  --turn: 20deg;
+  transform-origin: right bottom;
+}
+.stage-card.end {
+  --turn: -20deg;
+  transform-origin: left bottom;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: perspective(1100px) translateY(140px) rotateY(0) rotateX(-40deg);
+  }
+}
+.stage-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+.stage-title::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--online);
+}
+.stage-chats li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+.stage-chats strong {
+  font-weight: 600;
+}
+.stage-chats small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.pill.lit {
+  border-color: transparent;
+  background: var(--fill);
+  color: var(--on-fill);
+}
+.pill.outlined {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.timeline {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  padding-top: 34px;
+}
+.timeline li {
+  width: fit-content;
+  margin-left: var(--at);
+  padding: 6px 13px;
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+.timeline li.sent {
+  background: var(--fill);
+  color: var(--on-fill);
+  font-weight: 550;
+}
+.timeline::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 26px auto -60px 46%;
+  border-left: 1.5px solid var(--accent);
+}
+.timeline::after {
+  content: "Back online";
+  position: absolute;
+  top: 0;
+  left: 46%;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  translate: -50%;
 }
 
 .demo {
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 480px;
-  border: 1px solid var(--line);
-  border-radius: 26px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  --rest-x: 5deg;
-  --rest-y: -14deg;
-}
-/* Two empty cards behind the demo give it depth. */
-.demo::before,
-.demo::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  border: 1px solid color-mix(in srgb, var(--text) 32%, transparent);
-  border-radius: inherit;
-  background: var(--surface);
-  transform: translate3d(16px, -18px, -50px);
-}
-.demo::after {
-  opacity: 0.6;
-  transform: translate3d(32px, -36px, -100px);
-}
-.demo-thread,
-.feature-art {
-  filter: grayscale(1);
+  height: 430px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-bottom: 0;
+  border-radius: 26px 26px 0 0;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 -20px 90px rgb(198 244 50 / 0.22);
 }
 .demo header {
   display: flex;
@@ -159,9 +341,8 @@
 }
 .home section > h2 {
   max-width: 17em;
-  font-size: clamp(1.9rem, 3.8vw, 3rem);
-  font-weight: 600;
-  letter-spacing: -0.035em;
+  font-size: clamp(2.4rem, 5vw, 4rem);
+  line-height: 1.05;
 }
 .feature {
   display: grid;
@@ -233,8 +414,8 @@
 }
 .feature-art mark {
   border-radius: 4px;
-  background: var(--text);
-  color: var(--bg);
+  background: var(--fill);
+  color: var(--on-fill);
 }
 
 .how ol {
@@ -313,18 +494,26 @@
   }
 }
 
-@media (max-width: 880px) {
-  .home-top-link {
+@media (max-width: 1180px) {
+  .hero {
+    padding-top: 116px;
+  }
+  .facts {
     display: none;
   }
-  .hero {
-    grid-template-columns: minmax(0, 1fr);
-    padding-top: 28px;
+}
+@media (max-width: 880px) {
+  .home-top {
+    grid-template-columns: 1fr auto;
   }
-  .demo {
-    height: 420px;
-    --rest-x: 4deg;
-    --rest-y: 0deg;
+  .home-top-links {
+    display: none;
+  }
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage-card {
+    display: none;
   }
   .feature,
   .how ol {

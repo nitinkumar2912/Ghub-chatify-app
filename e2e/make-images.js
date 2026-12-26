@@ -14,16 +14,17 @@ const font = (file) => fs.readFileSync(path.join(fonts, file)).toString("base64"
 
 const icon = (
   size,
-) => `<body style="margin:0;display:grid;place-items:center;height:${size}px;background:#000">
+) => `<body style="margin:0;display:grid;place-items:center;height:${size}px;background:#0b0b0c">
   <div style="width:62%">${logo}</div></body>`;
 const preview = () => `<style>
   @font-face{font-family:Inter;font-weight:100 900;src:url(data:font/woff2;base64,${font("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")})}
   @font-face{font-family:Display;font-style:italic;src:url(data:font/woff2;base64,${font("@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2")})}
+  @font-face{font-family:Display;font-style:normal;src:url(data:font/woff2;base64,${font("@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2")})}
   body{margin:0;width:1200px;height:630px;box-sizing:border-box;padding:0 76px;display:grid;grid-template-columns:1fr 380px;gap:60px;align-items:center;color:#fafafa;font-family:Inter;
-    background:radial-gradient(50% 80% at 85% 40%,#2c2c2c,transparent),#000}
+    background:radial-gradient(60% 75% at 72% 112%,#c6f432b3,transparent),#0b0b0c}
   .logo{display:flex;align-items:center;gap:16px;font-size:44px;font-weight:650;letter-spacing:-.045em}.logo svg{width:60px}
-  h1{margin:40px 0 0;font-size:76px;font-weight:600;line-height:1.04;letter-spacing:-.045em}em{font-family:Display;font-weight:400;font-size:1.12em}
-  p{margin:0 0 14px;padding:18px 26px;border-radius:34px;font-size:27px;width:fit-content}.a{background:#3a3a3a;border-bottom-left-radius:10px}.b{background:#fff;color:#000;margin-left:auto;border-bottom-right-radius:10px}
+  h1{margin:40px 0 0;font-family:Display;font-size:94px;font-weight:400;line-height:1;letter-spacing:-.02em}em{color:#c6f432;font-family:Display;font-style:italic}
+  p{margin:0 0 14px;padding:18px 26px;border-radius:34px;font-size:27px;width:fit-content}.a{background:#2b2b30;border-bottom-left-radius:10px}.b{background:#c6f432;color:#0b0b0c;margin-left:auto;border-bottom-right-radius:10px}
 </style><div><div class="logo">${logo}mingle.</div><h1>Good things happen when we <em>mingle.</em></h1></div>
 <div><p class="a">Tea in ten?</p><p class="b">Already on my way</p><p class="a">Knew it 😄</p></div>`;
 

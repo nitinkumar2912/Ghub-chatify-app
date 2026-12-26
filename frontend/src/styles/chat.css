@@ -149,8 +149,8 @@ button.chat-row:hover {
   min-width: 22px;
   padding: 0 7px;
   border-radius: 99px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--fill);
+  color: var(--on-fill);
   font-size: 0.8rem;
   font-weight: 650;
   line-height: 22px;
@@ -573,8 +573,8 @@ button.chat-row:hover {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--fill);
+  color: var(--on-fill);
 }
 .send-button:disabled {
   background: var(--raised);

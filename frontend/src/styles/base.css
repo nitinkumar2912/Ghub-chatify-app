@@ -2,48 +2,47 @@
   --font-text: "Inter Variable", system-ui, sans-serif;
   --font-display: "Instrument Serif", Georgia, serif;
 
-  /* Black and white. Red is the one exception, kept for errors and deleting. */
-  --bg: #000000;
-  --surface: #0b0b0b;
-  --raised: #1a1a1a;
-  --line: #2b2b2b;
-  --text: #fafafa;
-  --muted: #a3a3a3;
-  --accent: #ffffff;
-  --accent-hover: #d9d9d9;
-  --on-accent: #000000;
-  --mine: #ffffff;
-  --on-mine: #000000;
-  --theirs: #1f1f1f;
-  --warm: #d6d6d6;
-  --online: #ffffff;
+  /* Midnight black, white and one lime. Red is kept for errors and deleting.
+     `fill` is the lime behind dark text. `accent` is for text and lines, so it is darker on white. */
+  --fill: #c6f432;
+  --fill-hover: #d7ff52;
+  --on-fill: #0b0b0c;
+
+  --bg: #0b0b0c;
+  --surface: #121214;
+  --raised: #1d1d20;
+  --line: #2c2c30;
+  --text: #ffffff;
+  --muted: #a5a5ab;
+  --accent: #c6f432;
+  --mine: #c6f432;
+  --on-mine: #0b0b0c;
+  --theirs: #232327;
+  --warm: #c6f432;
+  --online: #c6f432;
   --danger: #ff9a9a;
   --danger-bg: #a8323e;
-  --shadow: 0 24px 60px rgb(0 0 0 / 0.7);
-  --mark-back: #7d7d7d;
-  --mark-front: #ffffff;
+  --shadow: 0 24px 60px rgb(0 0 0 / 0.6);
+  --mark-back: #ffffff;
+  --mark-front: #c6f432;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
   --bg: #ffffff;
-  --surface: #fafafa;
-  --raised: #efefef;
-  --line: #dcdcdc;
-  --text: #0a0a0a;
-  --muted: #5c5c5c;
-  --accent: #0a0a0a;
-  --accent-hover: #333333;
-  --on-accent: #ffffff;
-  --mine: #0a0a0a;
-  --on-mine: #ffffff;
-  --theirs: #ebebeb;
-  --warm: #3d3d3d;
-  --online: #0a0a0a;
+  --surface: #fafaf8;
+  --raised: #f0f0ec;
+  --line: #dededa;
+  --text: #0b0b0c;
+  --muted: #5b5b60;
+  --accent: #4a6200;
+  --theirs: #ecece8;
+  --warm: #4a6200;
+  --online: #5f8a00;
   --danger: #b3202f;
   --danger-bg: #b3202f;
-  --shadow: 0 24px 60px rgb(0 0 0 / 0.16);
-  --mark-back: #a3a3a3;
-  --mark-front: #0a0a0a;
+  --shadow: 0 24px 60px rgb(20 25 0 / 0.16);
+  --mark-back: #0b0b0c;
+  --mark-front: #a9d61c;
   color-scheme: light;
 }
 
@@ -117,23 +116,27 @@ p {
 }
 .button.primary {
   border-color: transparent;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--fill);
+  color: var(--on-fill);
 }
 .button.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--fill-hover);
 }
 /* The main button has a solid edge, and goes down when it is pressed. */
 .button.primary.large {
-  box-shadow: 0 5px 0 var(--mark-back);
+  box-shadow:
+    0 5px 0 #7f9f14,
+    0 14px 44px rgb(198 244 50 / 0.28);
 }
 .button.primary.large:hover {
   translate: 0 -2px;
-  box-shadow: 0 7px 0 var(--mark-back);
+  box-shadow:
+    0 7px 0 #7f9f14,
+    0 18px 52px rgb(198 244 50 / 0.38);
 }
 .button.primary.large:active {
   translate: 0 5px;
-  box-shadow: 0 0 0 var(--mark-back);
+  box-shadow: 0 0 0 #7f9f14;
 }
 .button.danger {
   border-color: transparent;
@@ -148,7 +151,7 @@ p {
 .button.large {
   min-height: 52px;
   padding: 0 24px;
-  border-radius: 14px;
+  border-radius: 99px;
   font-size: 1rem;
 }
 .button.block {
@@ -193,8 +196,8 @@ p {
   width: var(--size);
   height: var(--size);
   border-radius: 50%;
-  background: #e8e8e8;
-  color: #111111;
+  background: #c6f432;
+  color: #0b0b0c;
   font-size: calc(var(--size) * 0.36);
   font-weight: 650;
 }
