@@ -2,14 +2,33 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <title>mingle · Good conversations, a little closer</title>
+    <meta
+      name="description"
+      content="mingle is a free one-to-one chat app. Messages arrive live, photos and reactions included, and anything you write offline is sent when you’re back."
+    />
+    <meta name="theme-color" content="#0e0c16" />
+    <link rel="canonical" href="%VITE_SITE_URL%/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#08070d" />
-    <meta name="description" content="Mingle — good conversations, a little closer." />
-    <title>mingle. — good conversations, a little closer</title>
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="mingle" />
+    <meta property="og:url" content="%VITE_SITE_URL%/" />
+    <meta property="og:title" content="mingle · Good conversations, a little closer" />
+    <meta property="og:description" content="A cosy, free one-to-one chat app. No feeds and no public rooms." />
+    <meta property="og:image" content="%VITE_SITE_URL%/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The mingle logo next to a short chat between two friends" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- Sets the saved theme before the first paint. A file, because the CSP blocks inline scripts. -->
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>mingle needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
