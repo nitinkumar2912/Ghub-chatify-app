@@ -1,153 +1,98 @@
 # mingle.
 
-Mingle is a real-time one-to-one chat app built with React, Express, MongoDB, and Socket.IO. It includes password-based accounts, private DMs, presence, image sharing, and a responsive dark/light interface.
+A real-time one-to-one chat app. Messages, typing, presence and read receipts are live, and anything written offline is sent once, in order, when the connection returns.
+
+**Live:** https://ghub-chatify-app.onrender.com (free hosting: the first visit after a quiet period can take up to a minute)
+
+![A conversation in mingle](docs/chat.png)
+
+## What it does
+
+- **Chat:** live messages, typing, sent/delivered/read receipts, replies, reactions, pins, edit, delete, photos.
+- **Works on bad networks:** messages go to an outbox first. Each has a client-generated id with a unique index in MongoDB, so retries never create duplicates. After a reconnect, the app fetches what it missed.
+- **Search:** find any part of a word in your messages and jump to it. Find people by name or username.
+- **Accounts:** email verification, password reset, password change, sign out everywhere.
+- **Control:** block, mute, report. Blocking is enforced on the server for messages, history, search, presence and typing.
+- **Interface:** responsive from 320px, dark and light themes, keyboard friendly, checked with axe.
+
+mingle does **not** have end-to-end encryption, group chats, or push notifications while the app is closed.
 
 ## Stack
 
-| Area            | Technology                                                                    |
-| --------------- | ----------------------------------------------------------------------------- |
-| Frontend        | React 19, Vite, Zustand, Axios, Tailwind CSS, DaisyUI                         |
-| API             | Node.js, Express 4, Zod                                                       |
-| Realtime        | Socket.IO client and server                                                   |
-| Database        | MongoDB, Mongoose                                                             |
-| Authentication  | bcryptjs, signed HTTP-only JWT cookies, rotating refresh sessions             |
-| Media and email | Cloudinary, Resend                                                            |
-| Security        | Helmet, exact-origin CORS/Origin checks, Express rate limits, optional Arcjet |
-| Code quality    | ESLint, Prettier, Node.js test runner                                         |
-
-## Architecture
+React 19, React Router, Zustand, Tailwind CSS 4, Vite · Node.js, Express, Socket.IO, Zod · MongoDB with Mongoose · Cloudinary · Brevo or Resend · Playwright, Node test runner, GitHub Actions, Docker
 
 ```mermaid
 flowchart LR
-  Browser[React + Zustand] -->|HTTP, cookies| API[Express API]
-  Browser <-->|Socket.IO, authenticated cookie| WS[Socket.IO server]
+  Browser[React + Zustand] -->|HTTP with cookies| API[Express]
+  Browser <-->|Socket.IO| WS[Socket server]
   API --> Mongo[(MongoDB)]
   WS --> Mongo
-  API --> Cloudinary[Cloudinary image storage]
-  API --> Resend[Resend email]
-  API --> Security[Helmet, Origin checks, rate limits, Arcjet]
+  API -->|new message| WS
+  API --> Cloudinary
+  API --> Email[Brevo or Resend]
 ```
 
-## Current product scope
+## Design decisions
 
-Implemented:
+**Sessions.** The access token is a 15-minute JWT and the refresh token is a random value stored only as a hash. Both are HTTP-only cookies. A refresh token is replaced on every use. If an old one shows up more than 30 seconds later, it was probably stolen, so the whole session is revoked. The 30 seconds allow two tabs to refresh at once.
 
-- Signup/login/logout, bcrypt password hashing, short-lived access cookies, rotating refresh cookies, and Mongo-backed sessions.
-- Production email verification (enabled by default in production), verification resend, password-reset links, and session revocation after password reset.
-- One-to-one DMs, live messages, typing state, presence/last seen, unread counts, read and delivery timestamps, and an in-memory offline send queue with idempotency IDs.
-- Cursor-based message history, indexed message-search API, image compression and Cloudinary upload, edit/delete, replies, emoji reactions, and pinning.
-- Block/report API endpoints, safe contact projections, request schemas, upload limits, security headers, rate limiting, and a database-aware health endpoint.
-- Responsive full-screen mingle landing/auth/chat pages, a cinematic dark default with a saved light/dark toggle, reduced-motion support, and keyboard shortcuts.
-- Cinematic landing page with a lightweight CSS conversation animation, staggered message arrivals, a typing indicator, and reduced-motion support. No WebGL or external 3D assets are required for the homepage.
-- Message-history search in the inbox, contact mute controls, browser alerts (after permission), sound alerts, and block/report controls with a blocked-people list.
-- Blocked conversations are excluded from contact lists, history, search, and message actions.
+**Startup.** `POST /api/auth/session` always answers 200 with `{ user }` or `{ user: null }`, so visitors cause no errors in the console. The page renders before that answer arrives. The server opens its port before MongoDB connects and holds early requests for up to 8 seconds. A 5xx or network error is never treated as "signed out".
 
-Still to build: group conversations and public channels; admin/member management; service-worker push notifications; voice notes and generic file uploads; upload progress; link previews; Google OAuth; Redis-backed multi-instance presence/pub/sub; and broader browser E2E coverage. Message-search results open the matching DM; jumping directly to the matched message is not implemented yet. The offline queue is in memory for the current tab and does not survive a reload. Mingle does not provide end-to-end encryption.
+**Signup privacy.** With verification on, signup gives the same answer for new and registered addresses. Confirming an email also asks for the password, so nobody can register your address and wait for you to click the link.
+
+**Chat list.** A `Conversation` document per pair holds the last message, so loading the list does not scan every message. Existing data is converted once at startup.
+
+**Known limit.** Presence and rate limits live in memory, so the app runs as one server. Running several needs the Socket.IO Redis adapter and a shared rate-limit store.
+
+## Run it locally
+
+You need Node.js 22 or newer, and Docker or a local MongoDB.
+
+```bash
+npm ci && npm ci --prefix backend && npm ci --prefix frontend
+cp backend/.env.example backend/.env.development   # then set JWT_SECRET
+npm run dev:db
+npm run dev --prefix backend     # terminal 1
+npm run dev --prefix frontend    # terminal 2, opens http://localhost:5173
+```
+
+Local development reads `.env.development` and never `.env`. Without an email provider, links are printed in the backend terminal.
+
+## Tests
+
+```bash
+npm test                 # unit and API tests, against a temporary local database
+npm run build && npx playwright install chromium
+npm run test:e2e         # real browsers against the production build
+npm run lint && npm run format:check
+```
+
+Tests refuse to run against a database that is not local. CI runs all of this on every pull request and also builds the Docker image.
+
+## Deploy
+
+One service serves both the API and the frontend. On Render: build with `npm run build`, start with `npm start`, health check path `/health`. Or use the `Dockerfile`, or `docker compose up --build` with a configured `backend/.env`.
+
+| Variable                                                 | Needed                                                            |
+| -------------------------------------------------------- | ----------------------------------------------------------------- |
+| `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET`         | Always. The secret needs 32 or more characters.                   |
+| `EMAIL_FROM` and `BREVO_API_KEY` **or** `RESEND_API_KEY` | While `EMAIL_VERIFICATION_REQUIRED` is on (the default).          |
+| `CLIENT_URL`                                             | The public address. On Render it falls back to the service's URL. |
+| `CLOUDINARY_*`                                           | For photos.                                                       |
+| `ARCJET_KEY`                                             | Optional bot detection.                                           |
+
+**Email.** `onboarding@resend.dev` only delivers to the owner of the Resend account. For everyone else, verify a domain in Resend, or verify a single sender address in Brevo. Render's free plan blocks SMTP ports, so both are called over HTTPS.
+
+**Cold starts.** Render's free plan stops the server after 15 quiet minutes. An uptime monitor that requests `/health` every 10 minutes keeps it awake.
+
+**Separate frontend.** The frontend can go on Vercel, Netlify or Cloudflare Pages with `VITE_API_URL` set, and `CLIENT_URL` on the API. Use subdomains of one domain, such as `app.example.com` and `api.example.com`. On unrelated domains you would need `COOKIE_SAME_SITE=none`, and Safari blocks those cookies.
 
 ## Project layout
 
 ```text
-backend/src/
-  controllers/    Auth and message request handlers
-  Emails/         Verification, recovery, and welcome email templates
-  lib/            Environment, validation, security, and provider setup
-  middleware/     Auth and optional Arcjet checks
-  models/         MongoDB users, messages, sessions, and reports
-  routes/         REST route definitions
-  scripts/        Database index setup
-  server.js       Express API and authenticated Socket.IO server
-backend/test/     Validation and opt-in local integration tests
-frontend/src/
-  components/     Shared UI
-  lib/            Axios API client
-  pages/          Landing, auth, recovery, and chat screens
-  store/          Zustand auth and chat state
+backend/src/   app.js (HTTP), socket.js (live events), server.js (startup)
+               routes → controllers → models, shared code in lib
+backend/test/  unit and api tests
+frontend/src/  pages, components, store (Zustand), hooks, lib, styles
+e2e/           Playwright tests
 ```
-
-## Local development
-
-Requirements: Node.js 22+, npm, and Docker (or a local MongoDB). Cloudinary, Resend, and Arcjet credentials are optional for local use; they are needed for their corresponding provider features.
-
-1. Install dependencies:
-
-   ```bash
-   npm install --prefix backend
-   npm install --prefix frontend
-   ```
-
-2. Copy `backend/.env.example` to `backend/.env.development` and replace the placeholder `JWT_SECRET` with a random value. Local development reads only `.env.development`; it never loads the production `.env` file. The local config uses a separate Mongo database and `EMAIL_VERIFICATION_REQUIRED=false` so you can create accounts without email credentials.
-
-3. Start the isolated local MongoDB service:
-
-   ```bash
-   docker compose -f docker-compose.dev.yml up -d mongo-dev
-   ```
-
-4. Start the API:
-
-   ```bash
-   npm run dev --prefix backend
-   ```
-
-5. Start Vite in another terminal:
-
-   ```bash
-   npm run dev --prefix frontend
-   ```
-
-6. Open [http://localhost:5173](http://localhost:5173). Create two accounts in separate browser profiles to try real-time messaging.
-
-For a separate frontend origin, set `CLIENT_URL` to the exact frontend origin. When one deployment serves both the frontend and API, set it to that public HTTPS origin (for example, `https://<render-service>.onrender.com`); same-origin requests are also checked against the request's own origin. In production, use HTTPS and set `COOKIE_SAME_SITE=none` when the frontend and API are on different sites. The API checks the `Origin` header for state-changing requests.
-
-## Tests and quality checks
-
-```bash
-npm test
-npm run lint
-npm run format:check
-npm run build --prefix frontend
-```
-
-The backend unit tests cover input validation. The opt-in integration test checks signup/login, refresh rotation, authenticated Socket.IO messaging, delivery/read receipts, and message actions against a running local server:
-
-```bash
-MINGLE_INTEGRATION_URL=http://localhost:3000 npm run test:integration --prefix backend
-```
-
-Run it only with a local server connected to an isolated test database; it creates test accounts and messages. Browser E2E tests are still needed before treating the full product as production-ready.
-
-## Docker
-
-Copy and configure `backend/.env`, then run:
-
-```bash
-docker compose up --build
-```
-
-The compose stack starts MongoDB and the production Express app, which also serves the built frontend. Persist the `mingle-mongo` volume and back it up. Do not publish the MongoDB port publicly. The app requires a production `JWT_SECRET` of at least 32 characters. Set `EMAIL_VERIFICATION_REQUIRED=true` with valid `RESEND_API_KEY` and `EMAIL_FROM` values, or explicitly set it to `false` only if you accept unverified accounts.
-
-## Deployment
-
-### Single service / VPS / Railway
-
-Build and run the root Dockerfile. Set `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, `COOKIE_SAME_SITE`, `EMAIL_VERIFICATION_REQUIRED`, and provider credentials in the platform’s secret manager. Keep a persistent MongoDB volume or use managed MongoDB. Put TLS in front of the service and allow WebSocket upgrades for `/socket.io/`.
-
-### Vercel frontend + Render API
-
-- Deploy `frontend` as the Vercel project and set `VITE_API_URL=https://<api-host>/api`.
-- Deploy the backend from the root Dockerfile on Render; set `CLIENT_URL` to the exact Vercel origin and use HTTPS.
-- Set `COOKIE_SAME_SITE=none`, `JWT_SECRET`, MongoDB credentials, `RESEND_API_KEY`, `EMAIL_FROM`, and Cloudinary credentials on Render.
-- Confirm the platform forwards WebSocket upgrades and that `/api/health` returns HTTP 200 after MongoDB connects.
-
-The Express API currently requires a single active server for accurate presence. Use a Socket.IO Redis adapter plus shared presence storage before scaling the API horizontally.
-
-## API map
-
-- `POST /api/auth/signup`, `/login`, `/logout`, `/refresh`
-- `POST /api/auth/verify-email`, `/resend-verification`, `/forgot-password`, `/reset-password`
-- `GET /api/messages/contacts`, `/chats`, `/search?q=...`, `/:userId`
-- `POST /api/messages/send/:userId`
-- `PATCH /api/messages/:messageId`, `DELETE /api/messages/:messageId`
-- `POST /api/messages/:messageId/reactions`, `/:messageId/pin`
-- `POST /api/messages/contacts/:userId/block`, `/:userId/report`
-- `GET /api/health`
