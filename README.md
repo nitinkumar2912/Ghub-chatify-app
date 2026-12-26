@@ -1,25 +1,61 @@
+<div align="center">
+
+<img src="frontend/public/icon-192.png" alt="" width="84" />
+
 # mingle.
 
-A real-time one-to-one chat app. Messages, typing, presence and read receipts are live, and anything written offline is sent once, in order, when the connection returns.
+**A real-time one-to-one chat app that keeps working when the network does not.**
 
-**Live:** https://ghub-chatify-app.onrender.com (free hosting: the first visit after a quiet period can take up to a minute)
+[**Open the live app**](https://ghub-chatify-app.onrender.com) · [Features](#features) · [How it works](#how-it-works) · [Run it locally](#run-it-locally)
 
-![A conversation in mingle](docs/chat.png)
+<p>
+  <a href="https://github.com/nitinkumar2912/Ghub-chatify-app/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/nitinkumar2912/Ghub-chatify-app/actions/workflows/ci.yml/badge.svg" /></a>
+  <img alt="React 19" src="https://img.shields.io/badge/React%2019-0B0B0C?style=flat-square&logo=react&logoColor=C6F432" />
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-0B0B0C?style=flat-square&logo=nodedotjs&logoColor=C6F432" />
+  <img alt="Express" src="https://img.shields.io/badge/Express-0B0B0C?style=flat-square&logo=express&logoColor=C6F432" />
+  <img alt="Socket.IO" src="https://img.shields.io/badge/Socket.IO-0B0B0C?style=flat-square&logo=socketdotio&logoColor=C6F432" />
+  <img alt="MongoDB" src="https://img.shields.io/badge/MongoDB-0B0B0C?style=flat-square&logo=mongodb&logoColor=C6F432" />
+  <img alt="Three.js" src="https://img.shields.io/badge/Three.js-0B0B0C?style=flat-square&logo=threedotjs&logoColor=C6F432" />
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-0B0B0C?style=flat-square&logo=docker&logoColor=C6F432" />
+</p>
 
-## What it does
+<img src="docs/landing.png" alt="The mingle landing page, with 3D chat bubbles and a chat demo that visitors can try" />
 
-- **Chat:** live messages, typing, sent/delivered/read receipts, replies, reactions, pins, edit, delete, photos.
-- **Works on bad networks:** messages go to an outbox first. Each has a client-generated id with a unique index in MongoDB, so retries never create duplicates. After a reconnect, the app fetches what it missed.
-- **Search:** find any part of a word in your messages and jump to it. Find people by name or username.
-- **Accounts:** email verification, password reset, password change, sign out everywhere.
-- **Control:** block, mute, report. Blocking is enforced on the server for messages, history, search, presence and typing.
-- **Interface:** responsive from 320px, dark and light themes, keyboard friendly, checked with axe.
+</div>
+
+> The live app runs on free hosting. The first visit after a quiet period can take about a minute.
+
+## Screenshots
+
+**A conversation**, with a reply, a reaction, a pinned message, read ticks and live typing.
+
+![A conversation in the dark theme](docs/chat.png)
+
+| Light theme                                          | Sign in                             |
+| ---------------------------------------------------- | ----------------------------------- |
+| ![The same conversation, light](docs/chat-light.png) | ![The sign-in page](docs/login.png) |
+
+**On a phone**
+
+| Home                                             | Chats                                         | Conversation                                     |
+| ------------------------------------------------ | --------------------------------------------- | ------------------------------------------------ |
+| ![Landing page on a phone](docs/mobile-home.png) | ![Chat list on a phone](docs/mobile-list.png) | ![Conversation on a phone](docs/mobile-chat.png) |
+
+## Features
+
+|                              |                                                                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 💬 **Live chat**             | Messages, typing, online status, and sent, delivered and read ticks. Replies, reactions, pins, edit, delete, photos.           |
+| 📶 **Works on bad networks** | Messages written offline wait in an outbox, then go out in order and only once. Missed messages are fetched after a reconnect. |
+| 🔍 **Search**                | Find any part of a word and jump to the message. Find people by name or username.                                              |
+| 🔐 **Accounts**              | Email verification, password reset, rotating sessions, sign out on every device.                                               |
+| 🛡️ **Control**               | Block, mute and report. Blocking is enforced on the server, not only hidden on the screen.                                     |
+| ⚡ **Opens at once**         | From the second visit on, the app opens from the browser, even while the server is asleep.                                     |
+| 🎨 **Interface**             | 3D scenes with Three.js, dark and light themes, usable from 320px wide, keyboard friendly, checked with axe.                   |
 
 mingle does **not** have end-to-end encryption, group chats, or push notifications while the app is closed.
 
-## Stack
-
-React 19, React Router, Zustand, Tailwind CSS 4, Vite · Node.js, Express, Socket.IO, Zod · MongoDB with Mongoose · Cloudinary · Brevo or Resend · Playwright, Node test runner, GitHub Actions, Docker
+## How it works
 
 ```mermaid
 flowchart LR
@@ -31,6 +67,22 @@ flowchart LR
   API --> Cloudinary
   API --> Email[Brevo or Resend]
 ```
+
+**Following one message**
+
+1. The app gives the message an id and puts it in the outbox, so it shows at once and survives a lost connection.
+2. The API checks the session, the input and any block, then saves it. A unique index on that id turns a retry into the same message, not a duplicate.
+3. The socket server sends it to every open tab and device of both people.
+4. The other side reports back, and the tick changes to delivered and then to read.
+
+| Part     | Built with                                                      |
+| -------- | --------------------------------------------------------------- |
+| Frontend | React 19, React Router, Zustand, Tailwind CSS 4, Three.js, Vite |
+| Backend  | Node.js, Express, Socket.IO, Zod                                |
+| Data     | MongoDB with Mongoose, Cloudinary for photos                    |
+| Email    | Brevo or Resend, over HTTPS                                     |
+| Quality  | Node test runner, Playwright, axe, ESLint, Prettier             |
+| Delivery | GitHub Actions, Docker, Render                                  |
 
 ## Design decisions
 
